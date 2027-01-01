@@ -1,0 +1,51 @@
+id = "stanza_caldaia"
+title = "Locale Caldaia"
+backgroundColor = "#231f20"
+
+[[texts]]
+id = "info_caldaia"
+text = "<b>CAPITOLO 2: IL LOCALE CALDAIA</b><br><span style='color:#abb2bf;'>Cerca materiali utili per aprire la porta dell'archivio e controlla la caldaia a vapore.</span>"
+x = 60
+y = 40
+width = 820
+fontFamily = "Noto Sans"
+fontSize = 18
+color = "#e06c75"
+
+[[hotspots]]
+id = "filo_metallico"
+name = "Filo d'Acciaio"
+collectible = true
+x = 450
+y = 680
+width = 120
+height = 40
+color = "#61afef"
+examine = "Un filo d'acciaio rigido appoggiato su una cassa."
+dialogue = "Hai raccolto un Filo d'Acciaio. Forse puoi combinarlo con qualcosa nell'inventario (tasto destro nell'inventario)!"
+
+[[hotspots]]
+id = "caldaia_vapore"
+name = "Caldaia a Vapore"
+startBoiling = true
+boilFlag = "codice_vapore_letto"
+dialogueUnlocked = "Accendi la valvola del vapore: il calore sale rapidamente!"
+dialogueBoiled = "A 100 gradi il vapore rivela un numero inciso sul muro: 1928!"
+x = 850
+y = 280
+width = 300
+height = 440
+color = "#e06c75"
+examine = "Una vecchia caldaia. C'e' uno strano foglio incollato sopra il manometro."
+
+[[hotspots]]
+id = "torna_hall"
+name = "Scale per la Hall"
+targetRoom = "hall_albergo"
+x = 80
+y = 340
+width = 160
+height = 420
+color = "#98c379"
+examine = "Torna su nella Hall dell'Albergo."
+dialogueUnlocked = "Risali nella Hall..."

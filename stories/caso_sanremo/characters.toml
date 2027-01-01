@@ -1,0 +1,36 @@
+# Personaggi e dialoghi
+
+[portiere]
+name = "Signor Rossi (Portiere)"
+color = "#61afef"
+
+[portiere.nodes.start]
+text = "Buonasera, commissario. L'archivio sotterraneo e' chiuso a chiave e non ho il permesso di farla entrare."
+
+[[portiere.nodes.start.choices]]
+label = "Cosa e' successo stanotte al Casino'?"
+next = "racconto"
+
+[[portiere.nodes.start.choices]]
+label = "Ho letto il registro: la stanza 404 risulta vuota ma la chiave manca!"
+requiredFlag = "bancone_registro_unlocked"
+next = "sblocca_caldaia"
+
+[[portiere.nodes.start.choices]]
+label = "Arrivederci."
+next = "end"
+
+[portiere.nodes.racconto]
+text = "Un cliente misterioso ha lasciato un biglietto vincente non riscosso ed e' sparito. Controlli pure il registro sul bancone se vuole."
+
+[[portiere.nodes.racconto.choices]]
+label = "Torna indietro"
+next = "start"
+
+[portiere.nodes.sblocca_caldaia]
+text = "Caspita, ha ragione! La porta dell'archivio e' bloccata, ma puo' passare dal Locale Caldaia qui a destra: le apro subito il passaggio."
+setFlag = "accesso_caldaia"
+
+[[portiere.nodes.sblocca_caldaia.choices]]
+label = "Grazie mille, vado a controllare."
+next = "end"

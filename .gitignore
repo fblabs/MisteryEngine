@@ -1,0 +1,35 @@
+# File generati da Qt Creator e qmake
+*.pro.user*
+*.autosave
+.qmake.stash
+Makefile*
+object_script.*
+moc_*
+qrc_*
+ui_*
+
+# Cartelle di build e rilasci compilati
+build*/
+releases/
+deploy_*/
+*.AppImage
+*.exe
+*.app
+
+# File risorse temporanei per export standalone
+standalone_*.qrc
+
+# File di sistema e IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# Oggetti compilati nella root e cartelle clangd
+*.o
+.qtc_clangd/
+MisteryEngine
+MisteryEngine_Editor
+*.qrc
+# Escludi le storie di prova, mantieni solo la demo caso_sanremo
+stories/*
+!stories/caso_sanremo/

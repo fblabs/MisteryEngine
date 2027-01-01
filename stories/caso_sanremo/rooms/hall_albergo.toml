@@ -1,0 +1,97 @@
+id = "hall_albergo"
+title = "Hall del Grand Hotel"
+backgroundColor = "#1e222a"
+
+[[texts]]
+id = "titolo_scena"
+text = "<b>CAPITOLO 1: LA HALL DEL GRAND HOTEL</b><br><span style='color:#abb2bf;'>Parla con il portiere, esamina il registro sul bancone e cerca indizi.</span>"
+x = 60
+y = 40
+width = 750
+fontFamily = "Noto Sans"
+fontSize = 18
+color = "#e5c07b"
+
+[[texts]]
+id = "registro_p1"
+text = "<div style='background:#282c34; padding:12px; border:1px solid #e5c07b;'><b>REGISTRO OSPITI (Pag. 1)</b><br>Ore 23:15 - Ospite anonimo registrato alla stanza 404.<br><a href='text:registro_p2' style='color:#61afef;'>[Sfoglia pagina 2 ->]</a></div>"
+x = 1220
+y = 140
+width = 560
+fontFamily = "Noto Sans"
+fontSize = 16
+color = "#f0f0f0"
+
+[[texts]]
+id = "registro_p2"
+hidden = true
+text = "<div style='background:#282c34; padding:12px; border:1px solid #98c379;'><b>REGISTRO OSPITI (Pag. 2)</b><br>Nota a margine: <i>La chiave della 404 e' sparita! Il portiere deve saperne qualcosa.</i><br><a href='text:registro_p1' style='color:#61afef;'>[<- Torna a pagina 1]</a></div>"
+x = 1220
+y = 140
+width = 560
+fontFamily = "Noto Sans"
+fontSize = 16
+color = "#f0f0f0"
+
+[[hotspots]]
+id = "portiere"
+name = "Portiere dell'Albergo"
+type = "character"
+characterId = "portiere"
+x = 320
+y = 360
+width = 140
+height = 340
+color = "#61afef"
+examine = "Il portiere osserva nervosamente l'ingresso."
+
+[[hotspots]]
+id = "bancone_registro"
+name = "Lente sul Registro"
+x = 1220
+y = 330
+width = 220
+height = 80
+color = "#e5c07b"
+examine = "Un segnalibro sporge dalla pagina 2 del registro."
+dialogueUnlocked = "Hai annotato l'anomalia della stanza 404! Ora parlane con il portiere."
+
+[[hotspots]]
+id = "moneta_antica"
+name = "Moneta Antica"
+collectible = true
+x = 760
+y = 740
+width = 70
+height = 70
+color = "#e5c07b"
+examine = "Qualcosa luccica vicino al battiscopa."
+dialogue = "Hai raccolto una pesante Moneta Antica con una strana scanalatura."
+
+[[hotspots]]
+id = "porta_caldaia"
+name = "Porta Locale Caldaia"
+requiredFlag = "accesso_caldaia"
+targetRoom = "stanza_caldaia"
+x = 1620
+y = 340
+width = 180
+height = 420
+color = "#98c379"
+examine = "La porta aperta dal portiere che conduce al Locale Caldaia."
+dialogueUnlocked = "Scendi le scale verso il Locale Caldaia..."
+
+[[hotspots]]
+id = "porta_archivio_bloccata"
+name = "Porta Blindata Archivio"
+requiredItem = "grimaldello"
+consumeItem = false
+targetRoom = "archivio_segreto"
+x = 920
+y = 310
+width = 200
+height = 410
+color = "#e06c75"
+examine = "La massiccia porta dell'Archivio Sotterraneo. Ha una serratura meccanica."
+dialogueLocked = "E' chiusa a chiave! Servirebbe un attrezzo adatto per scassinare questa vecchia serratura."
+dialogueUnlocked = "Click! Il grimaldello artigianale ha fatto scattare la serratura!"

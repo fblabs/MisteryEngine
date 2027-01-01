@@ -1,0 +1,39 @@
+id = "archivio_segreto"
+title = "Archivio Segreto"
+backgroundColor = "#161922"
+
+[[texts]]
+id = "info_archivio"
+text = "<b>CAPITOLO 3: L'ARCHIVIO SEGRETO</b><br><span style='color:#abb2bf;'>Hai forzato l'ingresso! Ora apri la cassaforte per recuperare le prove.</span>"
+x = 60
+y = 40
+width = 820
+fontFamily = "Noto Sans"
+fontSize = 18
+color = "#98c379"
+
+[[hotspots]]
+id = "cassaforte_finale"
+name = "Cassaforte del Direttore"
+requiredFlag = "codice_vapore_letto"
+giveItem = "dossier_segreto"
+x = 820
+y = 360
+width = 260
+height = 260
+color = "#e5c07b"
+examine = "Una cassaforte a combinazione numerica. Serve un codice a 4 cifre."
+dialogueLocked = "Non conosci la combinazione! Forse il vapore nel Locale Caldaia nasconde un indizio..."
+dialogueUnlocked = "Inserisci 1928! La cassaforte si spalanca e recuperi il Dossier del Croupier. HAI RISOLTO IL CASO!"
+
+[[hotspots]]
+id = "torna_hall_archivio"
+name = "Esci nella Hall"
+targetRoom = "hall_albergo"
+x = 80
+y = 340
+width = 160
+height = 420
+color = "#61afef"
+examine = "Torna nella Hall."
+dialogueUnlocked = "Torni nella Hall..."

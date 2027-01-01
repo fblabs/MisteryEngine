@@ -1,0 +1,26 @@
+# Catalogo oggetti e combinazioni
+
+[moneta_antica]
+name = "Moneta Antica"
+description = "Una pesante moneta in ottone del 1928 con una scanalatura sul bordo."
+color = "#e5c07b"
+
+[filo_metallico]
+name = "Filo d'Acciaio"
+description = "Un sottile filo rigido trovato vicino alle tubature."
+color = "#61afef"
+
+[grimaldello]
+name = "Grimaldello Artigianale"
+description = "La moneta fa da leva e il filo d'acciaio muove i pistoncini della serratura!"
+color = "#98c379"
+
+[dossier_segreto]
+name = "Dossier del Croupier"
+description = "La prova definitiva: i registri truccati del tavolo 7. Caso risolto!"
+color = "#e06c75"
+
+[combinations."moneta_antica+filo_metallico"]
+result = "grimaldello"
+consume = true
+message = "Hai incastrato il filo d'acciaio nella scanalatura della moneta: hai creato un grimaldello!"
