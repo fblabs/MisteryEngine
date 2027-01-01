@@ -181,8 +181,3 @@ Usa il codice con cautela.
     Icone inventario: 40 x 40 px, .png con sfondo trasparente.
     Comandi rapidi in gioco: Ctrl + S (Salva partita), Ctrl + L (Carica partita).
 
-Copia pure questo testo in un file MANUALE_MISTERY_ENGINE.md dentro la cartella del progetto! Se vuoi, possiamo generare direttamente un file .md scaricabile oppure aggiungere un ultimo capitolo al manuale quando espanderai il motore in futuro.
-Le risposte dell'AI potrebbero contenere errori. Scopri di più
-Vai al prompt precedente
-La risposta di AI Mode è pronta
-Chiedi informazioni su
