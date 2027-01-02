@@ -1,3 +1,5 @@
+CONFIG += debug
+
 QT += core gui widgets multimedia
 
 CONFIG += c++17

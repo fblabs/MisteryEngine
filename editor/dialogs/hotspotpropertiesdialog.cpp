@@ -127,6 +127,31 @@ HotspotPropertiesDialog::HotspotPropertiesDialog(const QString &hotspotId,
         );
     m_unlockedEdit->setPlaceholderText("Messaggio quando raccogli o sblocchi...");
 
+    m_interactRangeSpin = new QSpinBox(this);
+    m_interactRangeSpin->setRange(0, 1500);
+    m_interactRangeSpin->setSingleStep(10);
+    m_interactRangeSpin->setSuffix(" px");
+    m_interactRangeSpin->setValue(m_obj["interactRange"].toInt(160));
+
+    m_customVerbEdit = new QLineEdit(m_obj["customVerb"].toString(), this);
+    m_customVerbEdit->setPlaceholderText("es. Spingi / Tira / Scuoti (tasto F)");
+
+    m_customResultEdit = new QLineEdit(m_obj["customDialogue"].toString(), this);
+    m_customResultEdit->setPlaceholderText("Messaggio quando esegui l'azione extra...");
+
+    QHBoxLayout *moveRow = new QHBoxLayout();
+    m_customMoveXSpin = new QSpinBox(this);
+    m_customMoveXSpin->setRange(-1000, 1000);
+    m_customMoveXSpin->setPrefix("dX: ");
+    m_customMoveXSpin->setValue(m_obj["customMoveX"].toInt(0));
+
+    m_customMoveYSpin = new QSpinBox(this);
+    m_customMoveYSpin->setRange(-1000, 1000);
+    m_customMoveYSpin->setPrefix("dY: ");
+    m_customMoveYSpin->setValue(m_obj["customMoveY"].toInt(0));
+    moveRow->addWidget(m_customMoveXSpin);
+    moveRow->addWidget(m_customMoveYSpin);
+
     form->addRow("Nome visibile:", m_nameEdit);
     form->addRow("Aspetto PNG:", spriteRow);
     form->addRow("", m_invisibleCheck);
@@ -143,6 +168,7 @@ HotspotPropertiesDialog::HotspotPropertiesDialog(const QString &hotspotId,
 
     form->addRow("Fotogrammi (1=statico):", m_frameCountSpin);
     form->addRow("Velocita frame (ms):", m_frameMsSpin);
+    form->addRow("Raggio interazione:", m_interactRangeSpin);
 
     form->addRow("Esamina (examine):", m_examineEdit);
     form->addRow("Richiede oggetto:", m_reqItemCombo);
@@ -153,65 +179,73 @@ HotspotPropertiesDialog::HotspotPropertiesDialog(const QString &hotspotId,
     form->addRow("", m_refreshCheck);
     form->addRow("Testo bloccato:", m_lockedEdit);
     form->addRow("Testo successo:", m_unlockedEdit);
+    form->addRow("Azione Extra [Tasto F]:", m_customVerbEdit);
+    form->addRow("Messaggio Azione Extra:", m_customResultEdit);
+    form->addRow("Sposta oggetto di (px):", moveRow);
 
     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     form->addRow(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 }
-
 QJsonObject HotspotPropertiesDialog::updatedData() const
 {
     QJsonObject result = m_obj;
-    result["name"] = m_nameEdit->text().trimmed();
-    result["width"] = m_widthSpin->value();
-    result["height"] = m_heightSpin->value();
+    if (m_nameEdit) result["name"] = m_nameEdit->text().trimmed();
+    if (m_widthSpin) result["width"] = m_widthSpin->value();
+    if (m_heightSpin) result["height"] = m_heightSpin->value();
 
     auto setOrRemoveStr = [&result](const QString &key, const QString &val) {
         if (val.trimmed().isEmpty()) result.remove(key);
         else result[key] = val.trimmed();
     };
 
-    if (m_invisibleCheck->isChecked()) {
+    if (m_invisibleCheck && m_invisibleCheck->isChecked()) {
         result["invisible"] = true;
         result["color"] = "transparent";
         result.remove("sprite");
     } else {
         result.remove("invisible");
         if (result["color"].toString() == "transparent") result.remove("color");
-        setOrRemoveStr("sprite", m_spriteEdit->text());
+        if (m_spriteEdit) setOrRemoveStr("sprite", m_spriteEdit->text());
     }
 
-    setOrRemoveStr("examine", m_examineEdit->text());
-    setOrRemoveStr("requiredItem", m_reqItemCombo->currentData().toString());
-    setOrRemoveStr("giveItem", m_giveItemCombo->currentData().toString());
+    if (m_examineEdit) setOrRemoveStr("examine", m_examineEdit->text());
+    if (m_reqItemCombo) setOrRemoveStr("requiredItem", m_reqItemCombo->currentData().toString());
+    if (m_giveItemCombo) setOrRemoveStr("giveItem", m_giveItemCombo->currentData().toString());
 
-    QString chosenRoom = m_targetRoomCombo->currentData().toString();
-    if (chosenRoom.isEmpty() && m_targetRoomCombo->currentIndex() != 0) {
-        chosenRoom = m_targetRoomCombo->currentText();
+    if (m_targetRoomCombo) {
+        QString chosenRoom = m_targetRoomCombo->currentData().toString();
+        if (chosenRoom.isEmpty() && m_targetRoomCombo->currentIndex() != 0) {
+            chosenRoom = m_targetRoomCombo->currentText();
+        }
+        setOrRemoveStr("targetRoom", chosenRoom);
     }
-    setOrRemoveStr("targetRoom", chosenRoom);
 
-    QString chosenFlag = m_reqFlagCombo->currentData().toString();
-    if (chosenFlag.isEmpty() && m_reqFlagCombo->currentIndex() != 0) {
-        chosenFlag = m_reqFlagCombo->currentText();
+    if (m_reqFlagCombo) {
+        QString chosenFlag = m_reqFlagCombo->currentData().toString();
+        if (chosenFlag.isEmpty() && m_reqFlagCombo->currentIndex() != 0) {
+            chosenFlag = m_reqFlagCombo->currentText();
+        }
+        setOrRemoveStr("requiredFlag", chosenFlag);
     }
-    setOrRemoveStr("requiredFlag", chosenFlag);
 
-    if (m_consumeCheck->isChecked()) result["consumeItem"] = true;
+    if (m_consumeCheck && m_consumeCheck->isChecked()) result["consumeItem"] = true;
     else result.remove("consumeItem");
 
-    if (m_refreshCheck->isChecked()) result["refreshRoom"] = true;
+    if (m_refreshCheck && m_refreshCheck->isChecked()) result["refreshRoom"] = true;
     else result.remove("refreshRoom");
 
-    setOrRemoveStr("dialogueLocked", m_lockedEdit->text());
-    if (result["collectible"].toBool(false)) {
-        setOrRemoveStr("dialogue", m_unlockedEdit->text());
-    } else {
-        setOrRemoveStr("dialogueUnlocked", m_unlockedEdit->text());
+    if (m_lockedEdit) setOrRemoveStr("dialogueLocked", m_lockedEdit->text());
+    if (m_unlockedEdit) {
+        if (result["collectible"].toBool(false)) {
+            setOrRemoveStr("dialogue", m_unlockedEdit->text());
+        } else {
+            setOrRemoveStr("dialogueUnlocked", m_unlockedEdit->text());
+        }
     }
 
-    if (m_frameCountSpin->value() > 1) {
+    if (m_frameCountSpin && m_frameMsSpin && m_frameCountSpin->value() > 1) {
         result["frameCount"] = m_frameCountSpin->value();
         result["frameMs"] = m_frameMsSpin->value();
     } else {
@@ -219,5 +253,19 @@ QJsonObject HotspotPropertiesDialog::updatedData() const
         result.remove("frameMs");
     }
 
+    if (m_interactRangeSpin) {
+        int rangeVal = m_interactRangeSpin->value();
+        if (rangeVal != 160) result["interactRange"] = rangeVal;
+        else result.remove("interactRange");
+    }
+
+    if (m_customVerbEdit) setOrRemoveStr("customVerb", m_customVerbEdit->text());
+    if (m_customResultEdit) setOrRemoveStr("customDialogue", m_customResultEdit->text());
+    if (m_customMoveXSpin && m_customMoveXSpin->value() != 0) result["customMoveX"] = m_customMoveXSpin->value();
+    else result.remove("customMoveX");
+    if (m_customMoveYSpin && m_customMoveYSpin->value() != 0) result["customMoveY"] = m_customMoveYSpin->value();
+    else result.remove("customMoveY");
+
     return result;
 }
+

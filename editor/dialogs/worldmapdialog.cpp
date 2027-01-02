@@ -123,6 +123,41 @@ WorldMapDialog::WorldMapDialog(const StoryLoader &loader, const QString &current
     QPushButton *newLocBtn = new QPushButton("+ Nuova Locazione...", this);
     QPushButton *connectBtn = new QPushButton("Collega 2 Locazioni (Porta/Varco)...", this);
     connectBtn->setStyleSheet("font-weight: bold; color: #e5c07b;");
+    QPushButton *disconnectBtn = new QPushButton("Scollega...", this);
+    topBar->addWidget(disconnectBtn);
+    connect(disconnectBtn, &QPushButton::clicked, this, [this]() {
+        QStringList rooms = m_nodeItems.keys();
+        rooms.sort();
+        if (rooms.size() < 2) return;
+
+        QDialog dlg(this);
+        dlg.setWindowTitle("Scollega Locazioni");
+        dlg.setStyleSheet(this->styleSheet());
+        QFormLayout form(&dlg);
+
+        QComboBox *fromCombo = new QComboBox(&dlg);
+        QComboBox *toCombo = new QComboBox(&dlg);
+        fromCombo->addItems(rooms);
+        toCombo->addItems(rooms);
+
+        QCheckBox *twoWay = new QCheckBox("Rimuovi anche il ritorno inverso", &dlg);
+        twoWay->setChecked(true);
+
+        form.addRow("Da:", fromCombo);
+        form.addRow("A:", toCombo);
+        form.addRow("", twoWay);
+
+        QDialogButtonBox btns(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        form.addRow(&btns);
+        connect(&btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(&btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+        if (dlg.exec() == QDialog::Accepted && fromCombo->currentText() != toCombo->currentText()) {
+            m_loader.removeConnectionBetweenRooms(fromCombo->currentText(), toCombo->currentText(), twoWay->isChecked());
+            rebuildMap();
+        }
+    });
+
 
     topBar->addWidget(hint, 1);
     topBar->addWidget(newLocBtn);

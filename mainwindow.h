@@ -96,6 +96,8 @@ private:
     void addHotspotDialog();
     void addInvisibleZoneQuick();
     void duplicateSelectedHotspot();
+    QGraphicsEllipseItem *m_devRangeCircle = nullptr;
+
 #endif
 
     WalkboxEditor *m_walkboxEditor = nullptr;

@@ -1,4 +1,4 @@
-# MisteryEngine (v 1.1.002)
+# MisteryEngine (v 1.1.003)
 
 🌐 *[Leggi in Italiano](README_IT.md)*
 

@@ -1639,13 +1639,19 @@ QPixmap MainWindow::applyHotspotVisuals(HotspotItem *item, const QJsonObject &ob
     item->setInvisibleZone(isInvisible);
     return sprite;
 }
-
 void MainWindow::loadRoom(const QString &roomId)
 {
+    if (m_player) {
+        m_player->stopWalking();
+        m_player = nullptr;
+    }
+
     clearChoices();
     m_hoveredHotspotId.clear();
     m_hoveredHotspotItem = nullptr;
     m_selectedEditId.clear();
+    m_pendingItem = nullptr;
+    m_hasPendingAction = false;
 
     m_hotspotOrder.clear();
     m_hotspotDataMap.clear();
@@ -1656,14 +1662,13 @@ void MainWindow::loadRoom(const QString &roomId)
     m_textDataMap.clear();
     m_textItemsMap.clear();
 
-    m_player = nullptr;
-    m_hasPendingAction = false;
     m_pressedKeys.clear();
     m_currentWalkboxes.clear();
     m_walkboxSmooth = 0;
 
 #ifdef MISTERY_EDITOR
     if (m_editorSidebar) m_editorSidebar->clearHotspots();
+    m_devRangeCircle = nullptr;
 #endif
 
     m_state.setCurrentRoom(roomId);
@@ -1689,7 +1694,6 @@ void MainWindow::loadRoom(const QString &roomId)
     }
     if (bgItem) bgItem->setZValue(-10000);
 
-    // Carica le walkbox (formato multiplo 'walkboxes' oppure singolo 'walkbox')
     m_walkboxSmooth = roomData["walkboxSmooth"].toInt(0);
     if (roomData.contains("walkboxes")) {
         for (const QJsonValue &polyVal : roomData["walkboxes"].toArray()) {
@@ -1760,6 +1764,48 @@ void MainWindow::loadRoom(const QString &roomId)
         m_player->setPos(startPos);
         m_player->setZValue(startPos.y());
 
+        m_player->onPositionChanged = [this](const QPointF &) {
+            if (m_devMode || !m_hoveredHotspotId.isEmpty()) return;
+
+            HotspotItem *nearItem = findNearestHotspot(300.0);
+            if (nearItem) {
+                QString nearId = m_hotspotItemsMap.key(nearItem);
+                QJsonObject obj = m_hotspotDataMap.value(nearId);
+                qreal maxRange = obj["interactRange"].toDouble(160.0);
+                qreal dist = QLineF(m_player->pos(), nearItem->sceneBoundingRect().center()).length();
+
+                if (maxRange > 0.0 && dist <= maxRange) {
+                    QString name = obj["name"].toString(nearId);
+                    QStringList actions;
+                    actions << "<b>[Tasto Destro]</b> Esamina";
+                    if (obj["collectible"].toBool(false)) {
+                        actions << "<b>[Clic / E]</b> Raccogli";
+                    } else if (obj["type"].toString() == "character") {
+                        actions << "<b>[Clic / E]</b> Parla";
+                    } else {
+                        actions << "<b>[Clic / E]</b> Interagisci / Apri";
+                    }
+
+                    QString customVerb = obj["customVerb"].toString();
+                    if (!customVerb.isEmpty()) {
+                        actions << QString("<b>[F]</b> %1").arg(customVerb);
+                    }
+
+                    ui->dialogueLabel->setProperty("isProximityHint", true);
+                    ui->dialogueLabel->setText(
+                        QString("✨ Vicino a <b style='color:#e5c07b;'>%1</b> &nbsp;—&nbsp; %2")
+                            .arg(name, actions.join(" &nbsp;|&nbsp; "))
+                        );
+                    return;
+                }
+            }
+
+            if (ui->dialogueLabel->property("isProximityHint").toBool()) {
+                ui->dialogueLabel->setProperty("isProximityHint", false);
+                ui->dialogueLabel->clear();
+            }
+        };
+
         m_player->onArrived = [this]() {
             if (m_hasPendingAction) {
                 m_hasPendingAction = false;
@@ -1778,6 +1824,7 @@ void MainWindow::loadRoom(const QString &roomId)
     }
     if (m_editorSidebar) {
         m_editorSidebar->setWalkboxSmooth(m_walkboxSmooth);
+        m_editorSidebar->refreshWalkboxList(m_currentWalkboxes.size());
     }
     refreshEditorRoomsCombo();
 #endif

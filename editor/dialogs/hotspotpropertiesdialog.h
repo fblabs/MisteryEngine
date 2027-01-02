@@ -1,11 +1,11 @@
 #pragma once
 #include <QDialog>
 #include <QJsonObject>
-#include <QStringList>
 #include <QLineEdit>
-#include <QComboBox>
 #include <QCheckBox>
 #include <QSpinBox>
+#include <QComboBox>
+#include <QStringList>
 #include "storyloader.h"
 
 class HotspotPropertiesDialog : public QDialog {
@@ -31,6 +31,9 @@ private:
     QCheckBox *m_invisibleCheck = nullptr;
     QSpinBox *m_widthSpin = nullptr;
     QSpinBox *m_heightSpin = nullptr;
+    QSpinBox *m_frameCountSpin = nullptr;
+    QSpinBox *m_frameMsSpin = nullptr;
+    QSpinBox *m_interactRangeSpin = nullptr;
     QComboBox *m_reqItemCombo = nullptr;
     QComboBox *m_giveItemCombo = nullptr;
     QComboBox *m_targetRoomCombo = nullptr;
@@ -39,6 +42,8 @@ private:
     QCheckBox *m_refreshCheck = nullptr;
     QLineEdit *m_lockedEdit = nullptr;
     QLineEdit *m_unlockedEdit = nullptr;
-    QSpinBox *m_frameCountSpin = nullptr;
-    QSpinBox *m_frameMsSpin = nullptr;
+    QLineEdit *m_customVerbEdit = nullptr;
+    QLineEdit *m_customResultEdit = nullptr;
+    QSpinBox *m_customMoveXSpin = nullptr;
+    QSpinBox *m_customMoveYSpin = nullptr;
 };

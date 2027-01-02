@@ -40,6 +40,8 @@ public:
     QJsonObject loadWorldMap() const;
     bool saveWorldMap(const QJsonObject &mapData) const;
     bool addDirectionalExitToRoom(const QString &fromRoomId, const QString &toRoomId, const QString &direction) const;
+    bool removeConnectionBetweenRooms(const QString &fromRoomId, const QString &toRoomId, bool twoWay = true) const;
+
 
 
 

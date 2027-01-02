@@ -546,3 +546,22 @@ bool StoryLoader::addDirectionalExitToRoom(const QString &fromRoomId, const QStr
     hotspots.append(exitObj);
     return saveRoomToDisk(fromRoomId, hotspots, texts);
 }
+bool StoryLoader::removeConnectionBetweenRooms(const QString &fromRoomId, const QString &toRoomId, bool twoWay) const
+{
+    auto stripExits = [this](const QString &src, const QString &dst) {
+        QJsonObject rData = loadRoom(src);
+        if (rData.isEmpty()) return false;
+        QJsonArray oldHotspots = rData["hotspots"].toArray();
+        QJsonArray newHotspots;
+        for (const QJsonValue &v : oldHotspots) {
+            if (v.toObject()["targetRoom"].toString() != dst) {
+                newHotspots.append(v);
+            }
+        }
+        return saveRoomToDisk(src, newHotspots, rData["texts"].toArray());
+    };
+
+    bool ok = stripExits(fromRoomId, toRoomId);
+    if (twoWay) ok = stripExits(toRoomId, fromRoomId) && ok;
+    return ok;
+}

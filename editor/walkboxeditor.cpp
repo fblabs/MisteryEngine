@@ -106,10 +106,13 @@ void WalkboxEditor::setWalkboxes(const QList<QPolygonF> &polys, int smoothIterat
     m_smoothIterations = qBound(0, smoothIterations, 3);
     m_playerStart = playerStart;
 
+    // m_scene->clear() li ha già distrutti se chiamato da loadRoom: azzeriamo solo i puntatori
     m_handles.clear();
     m_rawPolyItems.clear();
     m_mergedPathItem = nullptr;
     m_startHandle = nullptr;
+
+    if (!m_scene) return;
 
     m_mergedPathItem = m_scene->addPath(QPainterPath(), QPen(QColor("#61afef"), 3), QBrush(QColor(97, 175, 239, 55)));
     m_mergedPathItem->setZValue(54000);
@@ -118,6 +121,7 @@ void WalkboxEditor::setWalkboxes(const QList<QPolygonF> &polys, int smoothIterat
     updateVisualShapes();
     rebuildHandles();
 }
+
 
 void WalkboxEditor::addWalkboxPolygon()
 {

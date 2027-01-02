@@ -1,4 +1,4 @@
-# MisteryEngine (v 1.1.002)
+# MisteryEngine (v 1.1.003)
 
 Motore grafico per avventure investigative e punta-e-clicca 2.5D realizzato in **C++17** e **Qt 6**, dotato di editor visivo integrato e compilazione autonoma per singole storie.
 
