@@ -31,6 +31,7 @@ signals:
     void roomSelected(const QString &roomId);
     void newRoomRequested();
     void roomSettingsRequested();
+    void openWorldMapRequested();
     void addHotspotRequested();
     void addInvisibleZoneRequested();
     void addTextBoxRequested();

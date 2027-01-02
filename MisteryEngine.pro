@@ -6,7 +6,6 @@ INCLUDEPATH += $$PWD
 
 # File sempre compilati (sia Editor che Gioco Standalone)
 SOURCES += \
-    editor/walkboxeditor.cpp \
     main.cpp \
     mainwindow.cpp \
     playeritem.cpp \
@@ -16,7 +15,6 @@ SOURCES += \
     walkboxhelper.cpp
 
 HEADERS += \
-    editor/walkboxeditor.h \
     mainwindow.h \
     playeritem.h \
     storyloader.h \
@@ -38,13 +36,17 @@ isEmpty(STANDALONE_STORY) {
         editor/dialogs/characterseditordialog.cpp \
         editor/dialogs/hotspotpropertiesdialog.cpp \
         editor/dialogs/itemscatalogdialog.cpp \
-        editor/editorsidebar.cpp
+        editor/dialogs/worldmapdialog.cpp \
+        editor/editorsidebar.cpp \
+        editor/walkboxeditor.cpp
 
     HEADERS += \
         editor/dialogs/characterseditordialog.h \
         editor/dialogs/hotspotpropertiesdialog.h \
         editor/dialogs/itemscatalogdialog.h \
-        editor/editorsidebar.h
+        editor/dialogs/worldmapdialog.h \
+        editor/editorsidebar.h \
+        editor/walkboxeditor.h
 } else {
     DEFINES += MISTERY_STANDALONE_STORY=\\\"$$STANDALONE_STORY\\\"
     RESOURCES += $$PWD/standalone_$${STANDALONE_STORY}.qrc
@@ -70,5 +72,6 @@ isEmpty(STANDALONE_STORY) {
         DESTDIR = $$PWD/releases/Standalone_$${STANDALONE_STORY}_$${BUILD_DATE}
     }
 }
+
 APP_VERSION = "1.1.002"
 DEFINES += APP_VERSION_STR=\\\"$$APP_VERSION\\\"

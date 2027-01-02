@@ -37,6 +37,10 @@ public:
                                     const QJsonObject &playerConfig = QJsonObject()) const;
 
     bool exportStandaloneQrc(const QString &outputQrcFilePath) const;
+    QJsonObject loadWorldMap() const;
+    bool saveWorldMap(const QJsonObject &mapData) const;
+    bool addDirectionalExitToRoom(const QString &fromRoomId, const QString &toRoomId, const QString &direction) const;
+
 
 
 

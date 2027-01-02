@@ -27,6 +27,11 @@ EditorSidebar::EditorSidebar(QWidget *parent)
     });
 
     QHBoxLayout *roomBtnsRow = new QHBoxLayout();
+    QPushButton *worldMapBtn = new QPushButton("Mappa...", container);
+    worldMapBtn->setToolTip("Apri la Mappa delle Locazioni per creare e collegare le stanze");
+    roomBtnsRow->addWidget(worldMapBtn);
+    connect(worldMapBtn, &QPushButton::clicked, this, &EditorSidebar::openWorldMapRequested);
+
     QPushButton *newRoomBtn = new QPushButton("+ Nuova Stanza", container);
     QPushButton *bgRoomBtn = new QPushButton("Sfondo...", container);
     roomBtnsRow->addWidget(newRoomBtn);

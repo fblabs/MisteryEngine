@@ -466,3 +466,83 @@ bool StoryLoader::exportStandaloneQrc(const QString &outputQrcFilePath) const
     return true;
 }
 
+QJsonObject StoryLoader::loadWorldMap() const
+{
+    QString diskPath = sourceStoryPath() + "/worldmap.toml";
+    if (QFile::exists(diskPath)) return readTomlFile(diskPath);
+    return QJsonObject();
+}
+
+bool StoryLoader::saveWorldMap(const QJsonObject &mapData) const
+{
+    QString filePath = sourceStoryPath() + "/worldmap.toml";
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        qWarning() << "Impossibile scrivere worldmap.toml:" << filePath;
+        return false;
+    }
+
+    QTextStream out(&file);
+    out << "# Disposizione visuale delle locazioni nell'Editor\n\n";
+
+    QJsonObject nodes = mapData["nodes"].toObject();
+    for (auto it = nodes.begin(); it != nodes.end(); ++it) {
+        QJsonObject pos = it.value().toObject();
+        out << "[nodes.\"" << it.key() << "\"]\n";
+        out << "x = " << pos["x"].toInt(0) << "\n";
+        out << "y = " << pos["y"].toInt(0) << "\n\n";
+    }
+    return true;
+}
+
+bool StoryLoader::addDirectionalExitToRoom(const QString &fromRoomId, const QString &toRoomId, const QString &direction) const
+{
+    QJsonObject roomData = loadRoom(fromRoomId);
+    if (roomData.isEmpty()) return false;
+
+    QJsonObject targetData = loadRoom(toRoomId);
+    QString targetTitle = targetData["title"].toString(toRoomId);
+
+    QJsonArray hotspots = roomData["hotspots"].toArray();
+    QJsonArray texts = roomData["texts"].toArray();
+
+    QString exitId = QString("varco_%1_%2").arg(direction.toLower(), QString(toRoomId).replace("/", "_"));
+    for (const QJsonValue &v : hotspots) {
+        if (v.toObject()["id"].toString() == exitId) {
+            return true; // Varco già esistente
+        }
+    }
+
+    int x = 900, y = 500, w = 120, h = 160;
+    QString dirLabel = "Vai verso " + targetTitle;
+
+    if (direction == "est") {
+        x = 1790; y = 440; w = 110; h = 240;
+        dirLabel = "Vai a Est verso " + targetTitle;
+    } else if (direction == "ovest") {
+        x = 20; y = 440; w = 110; h = 240;
+        dirLabel = "Vai a Ovest verso " + targetTitle;
+    } else if (direction == "nord") {
+        x = 860; y = 40; w = 200; h = 120;
+        dirLabel = "Vai a Nord verso " + targetTitle;
+    } else if (direction == "sud") {
+        x = 860; y = 930; w = 200; h = 120;
+        dirLabel = "Vai a Sud verso " + targetTitle;
+    }
+
+    QJsonObject exitObj;
+    exitObj["id"] = exitId;
+    exitObj["name"] = "Verso " + targetTitle;
+    exitObj["x"] = x;
+    exitObj["y"] = y;
+    exitObj["width"] = w;
+    exitObj["height"] = h;
+    exitObj["invisible"] = true;
+    exitObj["collectible"] = false;
+    exitObj["targetRoom"] = toRoomId;
+    exitObj["examine"] = dirLabel;
+    exitObj["dialogueUnlocked"] = dirLabel + "...";
+
+    hotspots.append(exitObj);
+    return saveRoomToDisk(fromRoomId, hotspots, texts);
+}

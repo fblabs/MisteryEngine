@@ -44,6 +44,8 @@
 #include <QProcess>
 #include <QKeySequenceEdit>
 #include <QLineF>
+#include "worldmapdialog.h"
+
 
 
 MainWindow::MainWindow(QWidget *parent)
@@ -468,6 +470,15 @@ void MainWindow::setupEditorDock()
     });
     connect(m_editorSidebar, &EditorSidebar::newRoomRequested, this, [this]() { openRoomSettingsDialog(true); });
     connect(m_editorSidebar, &EditorSidebar::roomSettingsRequested, this, [this]() { openRoomSettingsDialog(false); });
+    connect(m_editorSidebar, &EditorSidebar::openWorldMapRequested, this, [this]() {
+        WorldMapDialog dlg(m_loader, m_state.currentRoom(), this);
+        if (dlg.exec() == QDialog::Accepted && !dlg.selectedRoomToOpen().isEmpty()) {
+            loadRoom(dlg.selectedRoomToOpen());
+        } else {
+            loadRoom(m_state.currentRoom());
+        }
+    });
+
     connect(m_editorSidebar, &EditorSidebar::addHotspotRequested, this, &MainWindow::addHotspotDialog);
     connect(m_editorSidebar, &EditorSidebar::addInvisibleZoneRequested, this, &MainWindow::addInvisibleZoneQuick);
     connect(m_editorSidebar, &EditorSidebar::duplicateSelectedRequested, this, &MainWindow::duplicateSelectedHotspot);
