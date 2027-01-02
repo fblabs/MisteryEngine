@@ -1,183 +1,65 @@
-📖 Manuale di MisteryEngine (v1.0)
-MisteryEngine
-è un motore per avventure grafiche e investigative data-driven basato su Qt 6 (C++17) e TOML. Tutte le meccaniche di gioco, i dialoghi, le mappe e gli enigmi si scrivono nei file .toml, lasciando il codice C++ pulito e riutilizzabile per infinite storie.
-1. Architettura delle Cartelle
-Per ogni nuova avventura, crea una sottocartella dentro stories/ e un file risorse .qrc dedicato:
+# Manuale Utente — MisteryEngine (v 1.1.002)
 
-    Regola d'Oro: Ogni file .toml o .png aggiunto su disco deve essere registrato nel .qrc della storia sotto il prefisso /. Dopo ogni modifica, salva (Ctrl + Shift + S), esegui Build -> Rebuild e avvia (Ctrl + R).
+**MisteryEngine** è un motore grafico per avventure investigative e punta-e-clicca 2.5D basato su **C++17** e **Qt 6**, dotato di editor visivo integrato (`F12`) e compilazione autonoma per singole storie.
 
-2. Configurazione Generale (manifest.toml)
-Definisce l'identità dell'avventura e la schermata di partenza.
-toml
+---
 
-id = "mia_storia"
-title = "Il Segreto della Valle"
-author = "Tuo Nome"
-startRoom = "paese1/piazza"   # Può essere una stanza o "mappa"
+## 1. Avvio e Comandi Principali
 
-Usa il codice con cautela.
+* **SplashScreen & Avvio**: all'avvio viene mostrato lo splash screen con il numero di build corrente (`v 1.1.002`). L'Editor si apre massimizzato; le build Standalone si avviano a schermo intero.
+* **`F11`**: attiva o disattiva la modalità schermo intero (Fullscreen) in qualsiasi momento.
+* **`F12`**: attiva o disattiva la **Modalità Editor** (disponibile nella build Editor).
+* **`Ctrl + S` / `Ctrl + L`**: salva o carica rapidamente la partita corrente.
+* **Movimento Protagonista (Gioco)**:
+  * **Mouse**: clic sinistro su un punto del pavimento per camminare (con aggiramento automatico degli angoli e rispetto delle walkbox). Clic su un hotspot per avvicinarsi automaticamente se fuori portata e interagire.
+  * **Tastiera**: movimento continuo tramite **Frecce direzionali** o **WASD**; tasto **`E`** o **`Spazio`** per interagire con l'oggetto puntato o più vicino. I tasti sono personalizzabili dal menu *Partita -> Comandi Tastiera...*.
 
-    Per avviare questa storia, imposta startStory("mia_storia"); nel costruttore di MainWindow (mainwindow.cpp).
-    I salvataggi vengono isolati automaticamente in ~/.local/share/MisteryEngine/mia_storia/savegame.json.
+---
 
-3. Catalogo Oggetti (items.toml)
-Tutti gli oggetti che il giocatore può raccogliere e conservare nell'inventario devono essere dichiarati qui.
-toml
+## 2. Struttura di una Storia
 
-[chiave_nucleare]
-name = "Chiave Centrale Nucleare"
-description = "Una strana chiave a forma di reattore. Apre una porta blindata."
-color = "#98c379"                  # Colore di fallback se manca l'icona
-icon = "assets/chiave_icon.png"    # Opzionale (ideale: 40x40 px PNG trasparente)
+Ogni storia risiede in una propria sottocartella dentro `stories/<id_storia>/`:
 
-Usa il codice con cautela.
-4. Stanze, Mappe ed Enigmi (rooms/*.toml)
-Ogni file nella cartella rooms/ rappresenta una schermata in Full HD (1920 x 1080).
-Intestazione della Stanza
-toml
+* `manifest.toml`: titolo, autore e stanza iniziale (`startRoom`).
+* `items.toml`: catalogo globale degli oggetti raccoglibili e regole di combinazione.
+* `characters.toml`: personaggi e alberi di dialogo ramificati.
+* `rooms/<id_stanza>.toml`: definizione di ciascuna locazione (sfondo, protagonista, walkbox, hotspot e riquadri testo).
+* `assets/`: immagini di sfondo, sprite sheet, icone e file multimediali.
+* `worldmap.toml`: disposizione visuale delle locazioni nell'Editor (generato automaticamente, escluso dalle build Standalone).
 
-id = "paese1/piazza"
-title = "Valleverde - Piazza"
-background = "assets/piazza_bg.png"   # Immagine 1920x1080 px
-backgroundColor = "#2c313c"           # Usato se manca l'immagine
+---
 
-Usa il codice con cautela.
-Gli Hotspot ([[hotspots]])
-Ogni elemento interattivo nella stanza è un blocco [[hotspots]]. A seconda delle proprietà inserite, assume uno di questi 4 ruoli:
-A. Oggetto Raccoglibile
-L'ID deve coincidere con una voce in items.toml. Una volta raccolto, sparisce dalla stanza e resta nell'inventario.
-toml
+## 3. Editor Visivo Integrato (`F12`)
 
-[[hotspots]]
-id = "chiave_nucleare"
-name = "Chiave sul tavolino"
-sprite = "assets/chiave_scena.png"
-x = 450
-y = 780
-width = 80
-height = 80
-collectible = true
-dialogue = "Hai raccolto una chiave a forma di centrale nucleare!"
+Premendo **`F12`** compare la barra laterale destra (**Editor Scena**) che consente di costruire l'intera avventura senza modificare manualmente i file `.toml`:
 
-Usa il codice con cautela.
-B. Esaminare un Dettaglio (Senza requisiti)
-Mostra una descrizione nella barra in basso quando ci clicchi sopra.
-toml
+### A. Mappa delle Locazioni (`Mappa...`)
+* **Topografia visuale**: trascina le schede delle stanze sulla griglia per organizzarle spazialmente (Nord, Sud, Est, Ovest).
+* **Creazione rapida**: fai **doppio clic su una cella vuota** della griglia per creare subito una nuova locazione già posizionata.
+* **Collegamento direzionale automatico**: clicca **Collega 2 Locazioni (Porta/Varco)...** per generare automaticamente nei file `.toml` delle due stanze gli hotspot di passaggio già posizionati sul bordo corrispondente dello schermo (Est = destra, Ovest = sinistra, Nord = alto, Sud = basso), con opzione per il varco di ritorno.
+* **Apertura rapida**: fai **doppio clic su un nodo** nella mappa per aprire subito quella locazione nell'Editor.
 
-[[hotspots]]
-id = "targa_muro"
-name = "Targa in bronzo"
-x = 900
-y = 300
-width = 150
-height = 100
-color = "#d19a66"
-dialogueUnlocked = "C'è inciso: 'Fondato nel 1924'."
+### B. Sfondo e Protagonista (`Sfondo / PG...`)
+* Permette di impostare titolo, immagine di sfondo o colore base della stanza.
+* **Abilita Protagonista**: attiva il personaggio camminabile nella stanza, importa la sua sprite sheet (copiata automaticamente in `assets/sprites/`), imposta numero di frame, velocità animazione (`ms`) e velocità di camminata (`px/s`).
 
-Usa il codice con cautela.
-C. Porta / Enigma con Oggetto Singolo (requiredItem)
-Richiede che il giocatore selezioni un oggetto specifico nell'inventario prima di cliccare. Una volta sbloccato, attiva automaticamente il flag "<id>_unlocked" in memoria.
-toml
+### C. Multi-Walkbox e Percorsi Curvi
+* **`+ Walkbox`**: aggiunge un poligono calpestabile con maniglie draggabili agli angoli e un **pallino verde** per il punto di partenza (`PlayerStart`).
+* **Combinazione aree**: sovrapponendo più walkbox nella stessa stanza, il motore le fonde automaticamente in un'unica area continua (ideale per stanze a L, corridoi o aggiramento di tavoli e colonne).
+* **Curvatura (`Curva: 0-3`)**: arrotonda gli spigoli dei poligoni per creare sentieri e stanze curve.
+* **Comandi sui vertici**: **doppio clic** vicino a un bordo per aggiungere un vertice; **tasto destro** su una maniglia (oppure uso della palette a tendina nella sidebar) per eliminare un vertice o un'intera walkbox.
 
-[[hotspots]]
-id = "porta_blindata"
-name = "Porta Blindata"
-x = 1400
-y = 350
-width = 220
-height = 500
-color = "#e06c75"
-requiredItem = "chiave_nucleare"
-targetRoom = "laboratorio"        # Opzionale: cambia stanza se sbloccato
-dialogueLocked = "È chiusa. La serratura ha la sagoma di un reattore."
-dialogueUnlocked = "La chiave entra alla perfezione! Entri nel laboratorio."
+### D. Hotspot, Zone Invisibili e Testi HTML
+* **`+ Hotspot / Item`**: crea un oggetto raccoglibile, un punto interattivo/porta o un personaggio.
+* **`+ Zona Invisibile`**: crea rapidamente un'area interattiva trasparente da posizionare sopra dettagli disegnati nello sfondo.
+* **`+ Riquadro Testo / Link (T)`**: inserisce testi o documenti con supporto HTML e collegamenti interni (`<a href='text:pagina2'>` o `<a href='room:altra_stanza'>`).
+* **Proprietà / Azioni...**: permette di configurare flag richiesti/sbloccati, oggetti necessari, consumo oggetti, raggio di prossimità (`interactRange`), ordine di profondità 2.5D (`flat` e `baseY`) ed animazioni sprite sheet.
+* **Salva Stanza su Disco (.toml)**: salva tutte le modifiche della locazione corrente con conferma visiva immediata.
 
-Usa il codice con cautela.
-D. Enigma Multi-Oggetto (requiredItems)
-Richiede che il giocatore possieda tutti gli oggetti elencati nell'inventario.
-toml
+---
 
-[[hotspots]]
-id = "portellone_reattore"
-name = "Portellone Principale"
-x = 1100
-y = 300
-width = 250
-height = 550
-requiredItems = ["chiave_nucleare", "tesserino_magnetico"]
-targetRoom = "sala_controllo"
-dialogueLocked = "Servono sia la chiave nucleare sia il tesserino magnetico."
-dialogueUnlocked = "Doppio consenso accettato: il portellone si apre!"
+## 4. Database Globali e Esportazione Standalone
 
-Usa il codice con cautela.
-E. Personaggio nella Stanza
-Collega un hotspot a un personaggio definito in characters.toml.
-toml
-
-[[hotspots]]
-id = "npc_arthur"
-type = "character"
-characterId = "maggiordomo"
-name = "Parla con Arthur"
-sprite = "assets/arthur.png"
-x = 850
-y = 420
-width = 260
-height = 550
-
-Usa il codice con cautela.
-5. Mappa del Mondo e Sottocartelle
-Per gestire più paesi o regioni:
-
-    Crea rooms/mappa.toml con l'immagine geografica e un hotspot per ogni paese che punta alla sua piazza principale (es. targetRoom = "paese1/piazza").
-    Nelle locazioni esterne di ogni paese, inserisci un hotspot icona che riporta alla mappa (targetRoom = "mappa").
-    Puoi bloccare l'accesso a interi paesi sulla mappa aggiungendo requiredItem = "biglietto_treno" all'hotspot del paese.
-
-6. Personaggi e Dialoghi a Bivi (characters.toml)
-I dialoghi sono strutturati in nodi. Il dialogo inizia sempre dal nodo start e termina quando una scelta porta a next = "end".
-toml
-
-[maggiordomo]
-name = "Arthur (Maggiordomo)"
-color = "#98c379"
-
-# Nodo iniziale obbligatorio
-[maggiordomo.nodes.start]
-text = "Buonasera Ispettore. Posso esserle utile?"
-
-[[maggiordomo.nodes.start.choices]]
-label = "Dov'era stanotte?"
-next = "alibi"
-
-# Domanda condizionale: appare SOLO se il flag è attivo in GameState
-[[maggiordomo.nodes.start.choices]]
-label = "Ho aperto la porta blindata..."
-requiredFlag = "porta_blindata_unlocked"
-next = "segreto"
-
-[[maggiordomo.nodes.start.choices]]
-label = "Arrivederci."
-next = "end"
-
-# Nodo secondario che sblocca un nuovo indizio (setFlag)
-[maggiordomo.nodes.alibi]
-text = "Ero in cucina. Ma ho visto la Contessa dirigersi verso il porto."
-setFlag = "indizio_contessa_porto"
-
-[[maggiordomo.nodes.alibi.choices]]
-label = "Un'altra domanda..."
-next = "start"
-
-[[maggiordomo.nodes.alibi.choices]]
-label = "Grazie, basta così."
-next = "end"
-
-Usa il codice con cautela.
-7. Guida Rapida alla Grafica (16:9 Full HD)
-
-    Sfondi stanze/mappe: 1920 x 1080 px (.png o .jpg).
-    Personaggi: 250–350 px (larghezza) x 500–650 px (altezza), .png con sfondo trasparente.
-    Oggetti nella scena: 80–160 px, .png con sfondo trasparente.
-    Icone inventario: 40 x 40 px, .png con sfondo trasparente.
-    Comandi rapidi in gioco: Ctrl + S (Salva partita), Ctrl + L (Carica partita).
-
+* **Oggetti (`items`)**: editor grafico per definire nome, descrizione, icona e combinazioni tra due oggetti dell'inventario (`oggettoA+oggettoB`).
+* **Dialoghi (`chars`)**: editor ad albero per nodi di dialogo, scelte condizionate da flag e simulatore di conversazione integrato.
+* **Esporta Eseguibile Standalone**: dal menu *Partita -> Esporta Eseguibile Standalone...* si genera il file `.qrc` della storia; compilando con `qmake MisteryEngine.pro STANDALONE_STORY=<id_storia> RELEASE_BUILD=1` si ottiene un eseguibile autonomo privo dell'editor.

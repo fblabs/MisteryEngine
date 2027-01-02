@@ -1,46 +1,31 @@
-# MisteryEngine
+# MisteryEngine (v 1.1.002)
 
-Motore per avventure grafiche punta-e-clicca 2.5D scritto in **C++17** e **Qt 6**, con editor visivo integrato e supporto alla compilazione standalone di singole storie.
+🌐 *[Leggi in Italiano](README_IT.md)*
 
-## Caratteristiche principali
-- **Architettura data-driven (TOML)**: stanze, hotspot, oggetti, combinazioni e dialoghi ramificati definiti in file `.toml` leggibili e modificabili.
-- **Editor Visivo Integrato (`F12`)**:
-  - Posizionamento drag-and-drop di hotspot, zone invisibili sopra sfondi e riquadri testo HTML.
-  - Editor inline per dialoghi ramificati con simulatore integrato (`CharactersEditorDialog`).
-  - Gestione oggetti e combinazioni (`ItemsCatalogDialog`).
-  - Selettore libero della cartella storie e adattamento automatico al tema chiaro/scuro del sistema.
-- **Movimento 2.5D**: camminata vincolata a poligoni navigabili (`WalkboxHelper`) con ordinamento di profondità (Y-sorting).
-- **Compilazione Condizionale (Editor vs Standalone)**:
-  - Build **Editor** completa per creare e modificare storie su disco.
-  - Build **Standalone** che esclude l'editor e impacchetta una singola storia (`.toml` + asset) dentro un eseguibile autonomo.
+A 2.5D point-and-click detective and adventure game engine built with **C++17** and **Qt 6**, featuring a built-in visual scene editor and standalone compilation for individual stories.
 
-## Requisiti
-- **Qt 6** (`core`, `gui`, `widgets`, `multimedia`)
-- Compilatore **C++17** (GCC / Clang / MSVC / MinGW)
-- `toml++` (header-only incluso nel progetto)
+## Key Features
 
-## Compilazione
+- **Full Visual Editor (`F12`)**: build rooms, branching dialogues, items, walkable areas, and location connections without manually editing `.toml` files.
+- **World Map Editor**: visual snap-to-grid layout of all locations (`worldmap.toml`), instant room creation via double-click, and automatic generation of directional exits (North, South, East, West).
+- **Contextual Sidebar**: quick creation of hotspots, invisible zones, HTML text boxes, item duplication, Z-order sorting, and animated save feedback.
+- **Multi-Walkbox & Curved Paths**: automatic merging of overlapping walkable polygons, adjustable corner curvature (`0–3`), inner-corner pathfinding, and draggable starting position (`PlayerStart`).
+- **2.5D Protagonist & Hybrid Controls**: visual sprite sheet setup, depth sorting (`Y-sorting` with `flat` and `baseY`), mouse + customizable keyboard movement (`Arrow Keys` / `WASD`), and proximity checks for collecting items or discovering clues.
+- **Branching Dialogues & Inventory**: tree-based dialogue editor with flag conditions, item catalog, and two-item combination recipes.
+- **Conditional Compilation**: separate executable for the Editor and clean Standalone builds packaging a single story and its assets.
 
-### 1. Modalità Editor (Sviluppo)
-Apri `MisteryEngine.pro` in **Qt Creator** e compila normalmente, oppure da terminale:
-```bash
-qmake MisteryEngine.pro CONFIG+=release
-make -j\$(nproc)
-```
-L'eseguibile viene generato in `releases/Editor_YYYY-MM-DD/MisteryEngine_Editor`.
+## Requirements & Building
 
-### 2. Modalità Standalone (Gioco singolo)
-1. Dall'editor, seleziona **Partita → Esporta Eseguibile Standalone...** per generare `standalone_<id_storia>.qrc`.
-2. Compila passando `STANDALONE_STORY=<id_storia>`:
-```bash
-qmake MisteryEngine.pro CONFIG+=release STANDALONE_STORY=caso_sanremo
-make -j\$(nproc)
-```
-L'eseguibile autonomo viene generato in `releases/Standalone_<id_storia>_YYYY-MM-DD/<id_storia>`.
+- **Requirements**: Qt 6 (`core`, `gui`, `widgets`, `multimedia`), C++17 compiler, `toml++` (included).
+- **Build Editor**: open `MisteryEngine.pro` in Qt Creator or run `qmake MisteryEngine.pro && make -j$(nproc)`.
+- **Build Standalone**: export the `.qrc` from *Game -> Export Standalone Executable...* and compile with `qmake MisteryEngine.pro STANDALONE_STORY=<story_id> RELEASE_BUILD=1 && make -j$(nproc)`.
+- **AppImage Packaging (Linux)**: run `./build_release.sh` (Editor) or `./build_release.sh <story_id>` (Standalone).
 
-### 3. Creazione AppImage su Linux
-È incluso lo script `./build_release.sh` (richiede `linuxdeployqt`):
-```bash
-./build_release.sh               # Genera l'AppImage dell'Editor
-./build_release.sh caso_sanremo  # Genera l'AppImage standalone della storia
-```
+## Documentation
+
+- [User Manual (English)](manual_en.md)
+- [Manuale Utente (Italiano)](manual.md)
+
+## License
+
+Licensed under the GPL-3.0 License.
