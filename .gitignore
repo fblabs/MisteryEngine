@@ -33,3 +33,4 @@ MisteryEngine_Editor
 # Escludi le storie di prova, mantieni solo la demo caso_sanremo
 stories/*
 !stories/caso_sanremo/
+*.zip

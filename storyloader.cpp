@@ -1,6 +1,7 @@
 #include "storyloader.h"
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QTextStream>
 #include <QJsonDocument>
 #include <QDirIterator>
@@ -9,12 +10,12 @@
 #include <toml++/toml.hpp>
 #include <QSettings>
 
-
 StoryLoader::StoryLoader(const QString &storyFolderName)
     : m_storyFolderName(storyFolderName)
 {
     m_storyDir = QDir(":/stories/" + storyFolderName);
 }
+
 QString StoryLoader::storiesRootPath()
 {
     QSettings settings("MisteryEngine", "EditorConfig");
@@ -57,8 +58,6 @@ QString StoryLoader::sourceStoryPath() const
     return storiesRootPath() + "/" + m_storyFolderName;
 }
 
-
-
 QJsonObject StoryLoader::loadManifest() const
 {
     QString diskPath = sourceStoryPath() + "/manifest.toml";
@@ -94,7 +93,12 @@ QString StoryLoader::assetPath(const QString &relativePath) const
     return m_storyDir.filePath(relativePath);
 }
 
-bool StoryLoader::saveRoomToDisk(const QString &roomId, const QJsonArray &hotspots, const QJsonArray &texts) const
+bool StoryLoader::saveRoomToDisk(const QString &roomId,
+                                 const QJsonArray &hotspots,
+                                 const QJsonArray &texts,
+                                 const QList<QPolygonF> &editedWalkboxes,
+                                 int walkboxSmooth,
+                                 const QPointF &editedPlayerStart) const
 {
     QString filePath = sourceStoryPath() + "/rooms/" + roomId + ".toml";
     QJsonObject currentRoom = loadRoom(roomId);
@@ -118,16 +122,51 @@ bool StoryLoader::saveRoomToDisk(const QString &roomId, const QJsonArray &hotspo
         out << "music = \"" << currentRoom["music"].toString() << "\"\n";
     }
 
-    // Preserva playerStart se presente
-    if (currentRoom.contains("playerStart")) {
+    if (editedPlayerStart.x() >= 0 && editedPlayerStart.y() >= 0) {
+        out << "playerStart = [" << static_cast<int>(editedPlayerStart.x()) << ", " << static_cast<int>(editedPlayerStart.y()) << "]\n";
+    } else if (currentRoom.contains("playerStart")) {
         QJsonArray ps = currentRoom["playerStart"].toArray();
         if (ps.size() >= 2) {
             out << "playerStart = [" << ps[0].toInt() << ", " << ps[1].toInt() << "]\n";
         }
     }
 
-    // Preserva walkbox se presente
-    if (currentRoom.contains("walkbox")) {
+    if (walkboxSmooth > 0) {
+        out << "walkboxSmooth = " << walkboxSmooth << "\n";
+    } else if (currentRoom.contains("walkboxSmooth")) {
+        out << "walkboxSmooth = " << currentRoom["walkboxSmooth"].toInt(0) << "\n";
+    }
+
+    if (!editedWalkboxes.isEmpty()) {
+        QStringList polyStrs;
+        for (const QPolygonF &poly : editedWalkboxes) {
+            if (poly.size() < 3) continue;
+            QStringList pts;
+            for (const QPointF &pt : poly) {
+                pts << QString("[%1, %2]").arg(static_cast<int>(pt.x())).arg(static_cast<int>(pt.y()));
+            }
+            polyStrs << "[" + pts.join(", ") + "]";
+        }
+        if (!polyStrs.isEmpty()) {
+            out << "walkboxes = [" << polyStrs.join(", ") << "]\n";
+        }
+    } else if (currentRoom.contains("walkboxes")) {
+        QJsonArray wbs = currentRoom["walkboxes"].toArray();
+        QStringList polyStrs;
+        for (const QJsonValue &polyVal : wbs) {
+            QStringList pts;
+            for (const QJsonValue &ptVal : polyVal.toArray()) {
+                QJsonArray pt = ptVal.toArray();
+                if (pt.size() >= 2) {
+                    pts << QString("[%1, %2]").arg(pt[0].toInt()).arg(pt[1].toInt());
+                }
+            }
+            if (!pts.isEmpty()) polyStrs << "[" + pts.join(", ") + "]";
+        }
+        if (!polyStrs.isEmpty()) {
+            out << "walkboxes = [" << polyStrs.join(", ") << "]\n";
+        }
+    } else if (currentRoom.contains("walkbox")) {
         QJsonArray wb = currentRoom["walkbox"].toArray();
         if (!wb.isEmpty()) {
             QStringList pts;
@@ -142,7 +181,6 @@ bool StoryLoader::saveRoomToDisk(const QString &roomId, const QJsonArray &hotspo
     }
     out << "\n";
 
-    // Preserva la configurazione [player] se presente
     if (currentRoom.contains("player")) {
         QJsonObject pObj = currentRoom["player"].toObject();
         out << "[player]\n";
@@ -153,7 +191,6 @@ bool StoryLoader::saveRoomToDisk(const QString &roomId, const QJsonArray &hotspo
         out << "\n";
     }
 
-    // 1. Salva tutti gli hotspot
     for (const QJsonValue &val : hotspots) {
         QJsonObject obj = val.toObject();
         out << "[[hotspots]]\n";
@@ -182,7 +219,6 @@ bool StoryLoader::saveRoomToDisk(const QString &roomId, const QJsonArray &hotspo
         out << "\n";
     }
 
-    // 2. Salva tutti i riquadri di testo nella scena
     for (const QJsonValue &val : texts) {
         QJsonObject obj = val.toObject();
         out << "[[texts]]\n";
@@ -216,7 +252,6 @@ bool StoryLoader::saveItemsToDisk(const QJsonObject &itemsData) const
     QTextStream out(&file);
     out << "# Catalogo oggetti e combinazioni\n\n";
 
-    // 1. Scrive tutti gli oggetti singoli
     for (auto it = itemsData.begin(); it != itemsData.end(); ++it) {
         if (it.key() == "combinations") continue;
         QJsonObject obj = it.value().toObject();
@@ -228,7 +263,6 @@ bool StoryLoader::saveItemsToDisk(const QJsonObject &itemsData) const
         out << "\n";
     }
 
-    // 2. Scrive tutte le combinazioni
     QJsonObject combos = itemsData["combinations"].toObject();
     for (auto it = combos.begin(); it != combos.end(); ++it) {
         QJsonObject cObj = it.value().toObject();
@@ -294,21 +328,30 @@ bool StoryLoader::saveCharactersToDisk(const QJsonObject &charactersData) const
     return true;
 }
 
-bool StoryLoader::createOrUpdateRoomMetadata(const QString &roomId, const QString &title, const QString &bgPath, const QString &bgColor, bool isNewRoom) const
+bool StoryLoader::createOrUpdateRoomMetadata(const QString &roomId,
+                                             const QString &title,
+                                             const QString &bgPath,
+                                             const QString &bgColor,
+                                             bool isNewRoom,
+                                             const QJsonObject &playerConfig) const
 {
     QString filePath = sourceStoryPath() + "/rooms/" + roomId + ".toml";
     QFileInfo fi(filePath);
-    QDir().mkpath(fi.absolutePath()); // Crea eventuali sottocartelle (es. rooms/paese1/)
+    QDir().mkpath(fi.absolutePath());
 
     QJsonArray existingHotspots;
     QJsonArray existingTexts;
     QString existingMusic;
+    QJsonArray existingPlayerStart;
+    QJsonArray existingWalkbox;
 
     if (!isNewRoom && QFile::exists(filePath)) {
         QJsonObject oldRoom = loadRoom(roomId);
         existingHotspots = oldRoom["hotspots"].toArray();
         existingTexts = oldRoom["texts"].toArray();
         existingMusic = oldRoom["music"].toString();
+        existingPlayerStart = oldRoom["playerStart"].toArray();
+        existingWalkbox = oldRoom["walkbox"].toArray();
     }
 
     QFile file(filePath);
@@ -329,16 +372,43 @@ bool StoryLoader::createOrUpdateRoomMetadata(const QString &roomId, const QStrin
     if (!existingMusic.isEmpty()) {
         out << "music = \"" << existingMusic << "\"\n";
     }
+
+    if (existingPlayerStart.size() >= 2) {
+        out << "playerStart = [" << existingPlayerStart[0].toInt() << ", " << existingPlayerStart[1].toInt() << "]\n";
+    } else if (!playerConfig.isEmpty()) {
+        out << "playerStart = [960, 860]\n";
+    }
+
+    if (!existingWalkbox.isEmpty()) {
+        QStringList pts;
+        for (const QJsonValue &ptVal : existingWalkbox) {
+            QJsonArray pt = ptVal.toArray();
+            if (pt.size() >= 2) {
+                pts << QString("[%1, %2]").arg(pt[0].toInt()).arg(pt[1].toInt());
+            }
+        }
+        if (!pts.isEmpty()) {
+            out << "walkbox = [" << pts.join(", ") << "]\n";
+        }
+    }
     out << "\n";
 
+    if (!playerConfig.isEmpty()) {
+        out << "[player]\n";
+        if (!playerConfig["spriteSheet"].toString().isEmpty()) {
+            out << "spriteSheet = \"" << playerConfig["spriteSheet"].toString() << "\"\n";
+        }
+        out << "frameCount = " << playerConfig["frameCount"].toInt(1) << "\n";
+        out << "frameMs = " << playerConfig["frameMs"].toInt(110) << "\n";
+        out << "moveSpeed = " << playerConfig["moveSpeed"].toInt(320) << "\n\n";
+    }
+
     if (!isNewRoom) {
+        file.close();
         return saveRoomToDisk(roomId, existingHotspots, existingTexts);
     }
     return true;
 }
-
-
-
 
 QJsonObject StoryLoader::readTomlFile(const QString &filePath) const
 {
@@ -360,6 +430,7 @@ QJsonObject StoryLoader::readTomlFile(const QString &filePath) const
         return QJsonObject();
     }
 }
+
 bool StoryLoader::exportStandaloneQrc(const QString &outputQrcFilePath) const
 {
     QString storyRoot = sourceStoryPath();

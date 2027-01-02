@@ -3,6 +3,7 @@
 #include "hotspotitem.h"
 #ifdef MISTERY_EDITOR
 #include "editorsidebar.h"
+#include "walkboxeditor.h"
 #include "hotspotpropertiesdialog.h"
 #include "itemscatalogdialog.h"
 #include "characterseditordialog.h"
@@ -41,6 +42,9 @@
 #include <QSettings>
 #include <QColorDialog>
 #include <QProcess>
+#include <QKeySequenceEdit>
+#include <QLineF>
+
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -50,10 +54,11 @@ MainWindow::MainWindow(QWidget *parent)
     ui->setupUi(this);
     setupTheme();
     setupMenu();
+    loadKeyBindings();
+    qApp->installEventFilter(this);
 #ifdef MISTERY_EDITOR
     setupEditorDock();
 #endif
-
 
     m_tempPanel = new QWidget(this);
     m_tempPanel->setFixedWidth(95);
@@ -88,7 +93,6 @@ MainWindow::MainWindow(QWidget *parent)
     sceneRow->addWidget(ui->graphicsView, 1);
     sceneRow->addWidget(m_tempPanel);
     ui->verticalLayout->insertLayout(0, sceneRow);
-
     m_boilTimer = new QTimer(this);
     m_boilTimer->setInterval(300);
     connect(m_boilTimer, &QTimer::timeout, this, [this]() {
@@ -124,6 +128,14 @@ MainWindow::MainWindow(QWidget *parent)
     m_modeBadge->setText("MODALITA EDIT (F12)");
     m_modeBadge->hide();
     statusBar()->addPermanentWidget(m_modeBadge);
+#ifdef MISTERY_EDITOR
+#ifdef APP_VERSION_STR
+    QLabel *verLabel = new QLabel(QString("v %1").arg(QStringLiteral(APP_VERSION_STR)), this);
+    verLabel->setStyleSheet("color: #abb2bf; padding: 2px 8px; font-weight: bold;");
+    statusBar()->addPermanentWidget(verLabel);
+#endif
+#endif
+
 
     m_choicesLayout = new QVBoxLayout();
     ui->verticalLayout->insertLayout(2, m_choicesLayout);
@@ -132,6 +144,21 @@ MainWindow::MainWindow(QWidget *parent)
     ui->graphicsView->setScene(m_scene);
     ui->graphicsView->viewport()->setMouseTracking(true);
     ui->graphicsView->viewport()->installEventFilter(this);
+
+#ifdef MISTERY_EDITOR
+    m_walkboxEditor = new WalkboxEditor(m_scene, this);
+    connect(m_walkboxEditor, &WalkboxEditor::walkboxesChanged, this, [this](const QList<QPolygonF> &polys, int smooth) {
+        m_currentWalkboxes = polys;
+        m_walkboxSmooth = smooth;
+    });
+    connect(m_walkboxEditor, &WalkboxEditor::playerStartChanged, this, [this](const QPointF &pos) {
+        if (m_player) {
+            m_player->setPos(pos);
+            m_player->setZValue(pos.y());
+        }
+    });
+#endif
+
 
     connect(ui->inventoryList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         m_selectedItemId = item->data(Qt::UserRole).toString();
@@ -150,7 +177,6 @@ MainWindow::MainWindow(QWidget *parent)
     QString lastStory = settings.value("lastStory", "nuovo_caso").toString();
     startStory(lastStory);
 #endif
-
 }
 
 MainWindow::~MainWindow()
@@ -181,6 +207,7 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         m_devMode = !m_devMode;
         m_modeBadge->setVisible(m_devMode);
         if (m_editorSidebar) m_editorSidebar->setVisible(m_devMode);
+        if (m_walkboxEditor) m_walkboxEditor->setVisible(m_devMode);
 
         for (HotspotItem *item : m_hotspotItemsMap) item->setEditMode(m_devMode);
         for (QGraphicsRectItem *rect : m_devOutlinesMap) rect->setVisible(m_devMode);
@@ -195,7 +222,7 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
         if (m_devMode) {
             if (m_player) m_player->stopWalking();
             m_hasPendingAction = false;
-            statusBar()->showMessage("Editor attivo: trascina oggetti/testi, premi T per un nuovo testo e salva su disco");
+            statusBar()->showMessage("Editor attivo: trascina oggetti/testi/walkbox, doppio clic per vertici walkbox, T per testo");
         } else {
             statusBar()->clearMessage();
         }
@@ -212,6 +239,13 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     }
 #endif
 
+    if (event->key() == Qt::Key_F11) {
+        if (isFullScreen()) showNormal();
+        else showFullScreen();
+        event->accept();
+        return;
+    }
+
     if ((event->key() == Qt::Key_E || event->key() == Qt::Key_Space) && !m_hoveredHotspotId.isEmpty()) {
         openHotspotContextMenu(m_hoveredHotspotObj, m_hoveredHotspotItem, m_hoveredHotspotSprite, QCursor::pos());
         return;
@@ -219,9 +253,40 @@ void MainWindow::keyPressEvent(QKeyEvent *event)
     QMainWindow::keyPressEvent(event);
 }
 
-
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (!m_devMode && isActiveWindow() && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
+        auto *keyEvent = static_cast<QKeyEvent *>(event);
+        if (keyEvent->isAutoRepeat()) return true;
+
+        int k = keyEvent->key();
+        bool isMoveKey = (k == m_keyUp || k == m_keyDown || k == m_keyLeft || k == m_keyRight ||
+                          k == Qt::Key_W || k == Qt::Key_S || k == Qt::Key_A || k == Qt::Key_D);
+
+        if (isMoveKey) {
+            if (event->type() == QEvent::KeyPress) m_pressedKeys.insert(k);
+            else m_pressedKeys.remove(k);
+            updatePlayerKeyboardMovement();
+            return true;
+        }
+
+        if (event->type() == QEvent::KeyPress && (k == m_keyInteract || k == Qt::Key_Space)) {
+            if (!m_hoveredHotspotId.isEmpty()) {
+                openHotspotContextMenu(m_hoveredHotspotObj, m_hoveredHotspotItem, m_hoveredHotspotSprite, QCursor::pos());
+                return true;
+            }
+            if (HotspotItem *nearItem = findNearestHotspot(170.0)) {
+                QString nearId = m_hotspotItemsMap.key(nearItem);
+                QJsonObject nearObj = m_hotspotDataMap.value(nearId);
+                QPoint screenPos = ui->graphicsView->mapToGlobal(
+                    ui->graphicsView->mapFromScene(nearItem->sceneBoundingRect().center())
+                    );
+                openHotspotContextMenu(nearObj, nearItem, nearItem->pixmap(), screenPos);
+                return true;
+            }
+        }
+    }
+
     if (watched == ui->graphicsView->viewport()) {
         if (m_devMode && event->type() == QEvent::MouseMove) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
@@ -230,6 +295,31 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             int y = qBound(0, static_cast<int>(scenePos.y()), 1080);
             statusBar()->showMessage(QString("Cursore Scena -> x = %1, y = %2").arg(x).arg(y));
         }
+#ifdef MISTERY_EDITOR
+        else if (m_devMode && event->type() == QEvent::MouseButtonDblClick) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            if (mouseEvent->button() == Qt::LeftButton && m_walkboxEditor && m_walkboxEditor->hasWalkboxes()) {
+                QPointF scenePos = ui->graphicsView->mapToScene(mouseEvent->pos());
+                m_walkboxEditor->insertVertexAt(scenePos);
+                statusBar()->showMessage("Nuovo vertice aggiunto alla Walkbox!", 2500);
+                return true;
+            }
+        }
+        else if (m_devMode && event->type() == QEvent::MouseButtonPress) {
+            auto *mouseEvent = static_cast<QMouseEvent *>(event);
+            if (mouseEvent->button() == Qt::LeftButton) {
+                QPointF scenePos = ui->graphicsView->mapToScene(mouseEvent->pos());
+                QGraphicsItem *clickedItem = m_scene->itemAt(scenePos, ui->graphicsView->transform());
+                if (!dynamic_cast<HotspotItem *>(clickedItem)) {
+                    m_selectedEditId.clear();
+                    if (m_editorSidebar) m_editorSidebar->clearSelection();
+                    for (auto it = m_devOutlinesMap.begin(); it != m_devOutlinesMap.end(); ++it) {
+                        it.value()->setPen(QPen(QColor("#e5c07b"), 3, Qt::DashLine));
+                    }
+                }
+            }
+        }
+#endif
         else if (!m_devMode && event->type() == QEvent::MouseButtonPress) {
             auto *mouseEvent = static_cast<QMouseEvent *>(event);
             if (mouseEvent->button() == Qt::LeftButton && m_player) {
@@ -237,16 +327,21 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 QGraphicsItem *clickedItem = m_scene->itemAt(scenePos, ui->graphicsView->transform());
                 if (!dynamic_cast<HotspotItem *>(clickedItem)) {
                     m_hasPendingAction = false;
-                    QPointF validDest = WalkboxHelper::clampToWalkbox(m_currentWalkbox, scenePos);
-                    m_player->walkTo(validDest);
+                    QList<QPointF> path = WalkboxHelper::findPath(m_currentWalkboxes, m_player->pos(), scenePos, m_walkboxSmooth);
+                    m_player->walkPath(path);
                 }
             }
+
         }
     }
+
     return QMainWindow::eventFilter(watched, event);
 }
+
 void MainWindow::setupTheme()
 {
+    ui->graphicsView->setFocusPolicy(Qt::NoFocus);
+    ui->inventoryList->setFocusPolicy(Qt::NoFocus);
     ui->graphicsView->setFrameShape(QFrame::NoFrame);
     ui->graphicsView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     ui->graphicsView->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -266,7 +361,6 @@ void MainWindow::setupTheme()
 
 #ifdef Q_OS_LINUX
         if (!isDark) {
-            // 1. Controlla il colore reale di finestra in KDE Plasma (~/.config/kdeglobals)
             QSettings kdeCfg(QDir::homePath() + "/.config/kdeglobals", QSettings::IniFormat);
             QString winBg = kdeCfg.value("Colors:Window/BackgroundNormal").toString();
             if (!winBg.isEmpty()) {
@@ -281,7 +375,6 @@ void MainWindow::setupTheme()
             }
         }
         if (!isDark) {
-            // 2. Controlla il portale GTK / GNOME / Wayland
             QProcess proc;
             proc.start("gsettings", {"get", "org.gnome.desktop.interface", "color-scheme"});
             if (proc.waitForFinished(300)) {
@@ -362,6 +455,7 @@ void MainWindow::setupTheme()
 }
 
 
+
 #ifdef MISTERY_EDITOR
 void MainWindow::setupEditorDock()
 {
@@ -375,9 +469,19 @@ void MainWindow::setupEditorDock()
     connect(m_editorSidebar, &EditorSidebar::newRoomRequested, this, [this]() { openRoomSettingsDialog(true); });
     connect(m_editorSidebar, &EditorSidebar::roomSettingsRequested, this, [this]() { openRoomSettingsDialog(false); });
     connect(m_editorSidebar, &EditorSidebar::addHotspotRequested, this, &MainWindow::addHotspotDialog);
+    connect(m_editorSidebar, &EditorSidebar::addInvisibleZoneRequested, this, &MainWindow::addInvisibleZoneQuick);
+    connect(m_editorSidebar, &EditorSidebar::duplicateSelectedRequested, this, &MainWindow::duplicateSelectedHotspot);
     connect(m_editorSidebar, &EditorSidebar::addTextBoxRequested, this, &MainWindow::addTextBoxDialog);
     connect(m_editorSidebar, &EditorSidebar::openItemsCatalogRequested, this, &MainWindow::openItemsCatalogDialog);
     connect(m_editorSidebar, &EditorSidebar::openCharactersEditorRequested, this, &MainWindow::openCharactersEditorDialog);
+    connect(m_editorSidebar, &EditorSidebar::walkboxEditRequested, this, [this]() {
+        if (!m_walkboxEditor) return;
+        m_walkboxEditor->addWalkboxPolygon();
+        statusBar()->showMessage("Poligono Walkbox aggiunto! Sovrapponi più poligoni o regola 'Curva' (0-3).", 4000);
+    });
+    connect(m_editorSidebar, &EditorSidebar::walkboxSmoothChanged, this, [this](int smooth) {
+        if (m_walkboxEditor) m_walkboxEditor->setSmoothIterations(smooth);
+    });
 
     connect(m_editorSidebar, &EditorSidebar::zOrderChanged, this, [this](int delta) {
         if (m_selectedEditId.isEmpty() || !m_hotspotItemsMap.contains(m_selectedEditId)) return;
@@ -405,6 +509,7 @@ void MainWindow::setupEditorDock()
         m_hotspotOrder.removeAll(idToRemove);
         m_editorSidebar->removeHotspotEntry(idToRemove);
         m_selectedEditId.clear();
+        m_editorSidebar->clearSelection();
         m_editorSidebar->setInfoText("Oggetto rimosso. Ricorda di salvare.");
     });
 
@@ -424,18 +529,22 @@ void MainWindow::setupEditorDock()
                 updatedTexts.append(m_textDataMap[id]);
             }
         }
-        if (m_loader.saveRoomToDisk(m_state.currentRoom(), updatedHotspots, updatedTexts)) {
-            statusBar()->showMessage("Stanza e testi salvati su disco! Ricarico...", 3000);
+        QList<QPolygonF> wbToSave = m_walkboxEditor ? m_walkboxEditor->walkboxes() : QList<QPolygonF>();
+        int smoothToSave = m_walkboxEditor ? m_walkboxEditor->smoothIterations() : 0;
+        QPointF psToSave = m_walkboxEditor ? m_walkboxEditor->playerStart() : QPointF(-1, -1);
+
+        if (m_loader.saveRoomToDisk(m_state.currentRoom(), updatedHotspots, updatedTexts, wbToSave, smoothToSave, psToSave)) {
+            statusBar()->showMessage("Stanza, walkbox e testi salvati su disco! Ricarico...", 3000);
             loadRoom(m_state.currentRoom());
         } else {
             statusBar()->showMessage("Errore durante il salvataggio del file .toml su disco.", 4000);
         }
     });
 
+
     connect(m_editorSidebar, &EditorSidebar::hotspotSelected, this, &MainWindow::updateEditorSelection);
     connect(m_editorSidebar, &EditorSidebar::hotspotEditRequested, this, &MainWindow::editHotspotPropertiesDialog);
 }
-
 void MainWindow::addHotspotDialog()
 {
     QDialog dlg(this);
@@ -458,7 +567,6 @@ void MainWindow::addHotspotDialog()
     hSpin->setRange(10, 1080);
     hSpin->setValue(100);
     QCheckBox *invisibleCheck = new QCheckBox("Zona invisibile (sopra elemento dello sfondo)", &dlg);
-
 
     QHBoxLayout *spriteRow = new QHBoxLayout();
     QLineEdit *spriteEdit = new QLineEdit(&dlg);
@@ -517,8 +625,14 @@ void MainWindow::addHotspotDialog()
         newObj["width"] = w;
         newObj["height"] = h;
 
-        if (!spritePath.isEmpty()) newObj["sprite"] = spritePath;
-        else newObj["color"] = "#98c379";
+        if (invisibleCheck->isChecked()) {
+            newObj["invisible"] = true;
+            newObj["color"] = "transparent";
+        } else if (!spritePath.isEmpty()) {
+            newObj["sprite"] = spritePath;
+        } else {
+            newObj["color"] = "#98c379";
+        }
         if (!desc.isEmpty()) newObj["examine"] = desc;
 
         if (typeIdx == 0) {
@@ -542,9 +656,72 @@ void MainWindow::addHotspotDialog()
         connectHotspotSignals(item, newObj, sprite);
         updateEditorSelection(id);
         statusBar()->showMessage("Oggetto creato! Trascinalo e poi premi 'Salva Stanza su Disco'.", 4000);
-
-
     }
+}
+
+void MainWindow::addInvisibleZoneQuick()
+{
+    int idx = 1;
+    QString id;
+    do {
+        id = QString("zona_%1").arg(idx++);
+    } while (m_hotspotDataMap.contains(id));
+
+    QJsonObject newObj;
+    newObj["id"] = id;
+    newObj["name"] = "Zona Interattiva " + QString::number(idx - 1);
+    newObj["x"] = 890;
+    newObj["y"] = 470;
+    newObj["width"] = 140;
+    newObj["height"] = 140;
+    newObj["invisible"] = true;
+    newObj["collectible"] = false;
+    newObj["examine"] = "Osservi con attenzione questo punto.";
+    newObj["dialogueUnlocked"] = "Non sembra esserci altro qui.";
+
+    HotspotItem *item = new HotspotItem(id, QPixmap());
+    QPixmap sprite = applyHotspotVisuals(item, newObj);
+    item->setPos(890, 470);
+    item->setEditMode(true);
+    m_scene->addItem(item);
+
+    registerHotspotInEditor(newObj, item);
+    connectHotspotSignals(item, newObj, sprite);
+    updateEditorSelection(id);
+    statusBar()->showMessage("Zona invisibile [" + id + "] creata! Trascinala sopra lo sfondo.", 4000);
+}
+
+void MainWindow::duplicateSelectedHotspot()
+{
+    if (m_selectedEditId.isEmpty() || !m_hotspotDataMap.contains(m_selectedEditId)) return;
+
+    QJsonObject copyObj = m_hotspotDataMap[m_selectedEditId];
+    QString baseId = copyObj["id"].toString();
+    int idx = 1;
+    QString newId;
+    do {
+        newId = QString("%1_copia_%2").arg(baseId).arg(idx++);
+    } while (m_hotspotDataMap.contains(newId));
+
+    int newX = qBound(0, copyObj["x"].toInt(900) + 25, 1920);
+    int newY = qBound(0, copyObj["y"].toInt(500) + 25, 1080);
+
+    copyObj["id"] = newId;
+    copyObj["name"] = copyObj["name"].toString(baseId) + " (copia)";
+    copyObj["x"] = newX;
+    copyObj["y"] = newY;
+
+    HotspotItem *item = new HotspotItem(newId, QPixmap());
+    QPixmap sprite = applyHotspotVisuals(item, copyObj);
+    item->setPos(newX, newY);
+    item->setZValue(copyObj["z"].toInt(1));
+    item->setEditMode(true);
+    m_scene->addItem(item);
+
+    registerHotspotInEditor(copyObj, item);
+    connectHotspotSignals(item, copyObj, sprite);
+    updateEditorSelection(newId);
+    statusBar()->showMessage("Duplicato in [" + newId + "]. Ricorda di salvare!", 4000);
 }
 
 void MainWindow::addTextBoxDialog()
@@ -651,6 +828,7 @@ void MainWindow::handleTextLink(const QString &target)
         loadRoom(target.mid(5));
     }
 }
+
 #ifdef MISTERY_EDITOR
 void MainWindow::registerHotspotInEditor(const QJsonObject &obj, HotspotItem *item)
 {
@@ -710,35 +888,7 @@ void MainWindow::editHotspotPropertiesDialog(const QString &hotspotId)
         m_hotspotDataMap[hotspotId] = obj;
 
         if (m_hotspotItemsMap.contains(hotspotId)) {
-            m_hotspotItemsMap[hotspotId]->setToolTip(obj["name"].toString());
-            QString spritePath = obj["sprite"].toString();
-            int w = obj["width"].toInt(50);
-            int h = obj["height"].toInt(50);
-
-            if (!spritePath.isEmpty()) {
-                QPixmap sprite(m_loader.assetPath(spritePath));
-                if (!sprite.isNull()) {
-                    w = obj["width"].toInt(sprite.width());
-                    h = obj["height"].toInt(sprite.height());
-                    sprite = sprite.scaled(w, h, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                    m_hotspotItemsMap[hotspotId]->setPixmap(sprite);
-                }
-            } else {
-                bool isInvisible = obj["invisible"].toBool(false) || obj["color"].toString() == "transparent";
-                if (isInvisible) {
-                    QImage img(w, h, QImage::Format_ARGB32_Premultiplied);
-                    img.fill(Qt::transparent);
-                    m_hotspotItemsMap[hotspotId]->setPixmap(QPixmap::fromImage(img));
-                    m_hotspotItemsMap[hotspotId]->setInvisibleZone(true);
-                } else {
-                    QPixmap fallback(w, h);
-                    fallback.fill(QColor(obj["color"].toString("#ffffff")));
-                    m_hotspotItemsMap[hotspotId]->setPixmap(fallback);
-                    m_hotspotItemsMap[hotspotId]->setInvisibleZone(false);
-                }
-            }
-
-
+            applyHotspotVisuals(m_hotspotItemsMap[hotspotId], obj);
             if (m_devOutlinesMap.contains(hotspotId)) {
                 m_devOutlinesMap[hotspotId]->setRect(m_hotspotItemsMap[hotspotId]->boundingRect());
             }
@@ -747,8 +897,6 @@ void MainWindow::editHotspotPropertiesDialog(const QString &hotspotId)
         statusBar()->showMessage("Proprieta aggiornate per [" + hotspotId + "]. Ricorda di salvare su disco!", 4000);
     }
 }
-
-
 
 void MainWindow::openItemsCatalogDialog()
 {
@@ -802,7 +950,6 @@ void MainWindow::openCharactersEditorDialog()
         statusBar()->showMessage("Personaggi salvati su disco!", 3500);
     }
 }
-
 void MainWindow::refreshEditorRoomsCombo()
 {
     if (!m_editorSidebar) return;
@@ -827,11 +974,12 @@ void MainWindow::openRoomSettingsDialog(bool createNew)
 {
     QString currentId = m_state.currentRoom();
     QJsonObject curData = createNew ? QJsonObject() : m_loader.loadRoom(currentId);
+    QJsonObject curPlayer = curData["player"].toObject();
 
     QDialog dlg(this);
-    dlg.setWindowTitle(createNew ? "Crea Nuova Stanza" : ("Impostazioni e Sfondo: " + currentId));
+    dlg.setWindowTitle(createNew ? "Crea Nuova Stanza" : ("Impostazioni Stanza e Protagonista: " + currentId));
     dlg.setStyleSheet(this->styleSheet());
-    dlg.setMinimumWidth(440);
+    dlg.setMinimumWidth(480);
 
     QFormLayout form(&dlg);
 
@@ -880,6 +1028,63 @@ void MainWindow::openRoomSettingsDialog(bool createNew)
     form.addRow("Immagine Sfondo:", bgRow);
     form.addRow("Colore di base:", colorRow);
 
+    // Sezione Protagonista [player]
+    QCheckBox *enablePlayerCheck = new QCheckBox("Abilita Protagonista camminabile in questa stanza", &dlg);
+    bool hasPlayer = curData.contains("player") || curData.contains("walkbox") || curData.contains("playerStart");
+    enablePlayerCheck->setChecked(hasPlayer);
+
+    QHBoxLayout *pSpriteRow = new QHBoxLayout();
+    QLineEdit *pSpriteEdit = new QLineEdit(curPlayer["spriteSheet"].toString("assets/sprites/detective_walk.png"), &dlg);
+    QPushButton *browsePlayerBtn = new QPushButton("Sfoglia...", &dlg);
+    pSpriteRow->addWidget(pSpriteEdit);
+    pSpriteRow->addWidget(browsePlayerBtn);
+
+    connect(browsePlayerBtn, &QPushButton::clicked, &dlg, [&]() {
+        QString file = QFileDialog::getOpenFileName(&dlg, "Scegli Sprite Sheet Protagonista", QDir::homePath(), "Immagini (*.png *.webp)");
+        if (!file.isEmpty()) {
+            QFileInfo fi(file);
+            QString destDir = m_loader.sourceStoryPath() + "/assets/sprites";
+            QDir().mkpath(destDir);
+            QString destPath = destDir + "/" + fi.fileName();
+            if (file != destPath) {
+                QFile::remove(destPath);
+                QFile::copy(file, destPath);
+            }
+            pSpriteEdit->setText("assets/sprites/" + fi.fileName());
+            enablePlayerCheck->setChecked(true);
+        }
+    });
+
+    QSpinBox *pFramesSpin = new QSpinBox(&dlg);
+    pFramesSpin->setRange(1, 64);
+    pFramesSpin->setValue(curPlayer["frameCount"].toInt(1));
+
+    QSpinBox *pMsSpin = new QSpinBox(&dlg);
+    pMsSpin->setRange(30, 2000);
+    pMsSpin->setSingleStep(10);
+    pMsSpin->setValue(curPlayer["frameMs"].toInt(110));
+
+    QSpinBox *pSpeedSpin = new QSpinBox(&dlg);
+    pSpeedSpin->setRange(50, 1500);
+    pSpeedSpin->setSingleStep(20);
+    pSpeedSpin->setValue(curPlayer["moveSpeed"].toInt(320));
+
+    auto togglePlayerFields = [&](bool enabled) {
+        pSpriteEdit->setEnabled(enabled);
+        browsePlayerBtn->setEnabled(enabled);
+        pFramesSpin->setEnabled(enabled);
+        pMsSpin->setEnabled(enabled);
+        pSpeedSpin->setEnabled(enabled);
+    };
+    togglePlayerFields(hasPlayer);
+    connect(enablePlayerCheck, &QCheckBox::toggled, &dlg, togglePlayerFields);
+
+    form.addRow("", enablePlayerCheck);
+    form.addRow("Sprite Sheet PG:", pSpriteRow);
+    form.addRow("Frame camminata:", pFramesSpin);
+    form.addRow("Velocita frame (ms):", pMsSpin);
+    form.addRow("Velocita passo (px/s):", pSpeedSpin);
+
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
     form.addRow(&buttons);
     connect(&buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
@@ -894,16 +1099,26 @@ void MainWindow::openRoomSettingsDialog(bool createNew)
             return;
         }
 
+        QJsonObject playerCfg;
+        if (enablePlayerCheck->isChecked()) {
+            playerCfg["spriteSheet"] = pSpriteEdit->text().trimmed();
+            playerCfg["frameCount"] = pFramesSpin->value();
+            playerCfg["frameMs"] = pMsSpin->value();
+            playerCfg["moveSpeed"] = pSpeedSpin->value();
+        }
+
         QString title = titleEdit->text().trimmed().isEmpty() ? targetId : titleEdit->text().trimmed();
-        if (m_loader.createOrUpdateRoomMetadata(targetId, title, bgEdit->text(), colorEdit->text(), createNew)) {
-            statusBar()->showMessage(createNew ? "Nuova stanza creata!" : "Sfondo stanza aggiornato!", 3500);
+        if (m_loader.createOrUpdateRoomMetadata(targetId, title, bgEdit->text(), colorEdit->text(), createNew, playerCfg)) {
+            statusBar()->showMessage(createNew ? "Nuova stanza creata!" : "Impostazioni stanza e protagonista aggiornate!", 3500);
             loadRoom(targetId);
         } else {
             statusBar()->showMessage("Errore durante il salvataggio della stanza!", 4000);
         }
     }
 }
+
 #endif
+
 void MainWindow::setupMenu()
 {
     QMenu *gameMenu = menuBar()->addMenu("Partita");
@@ -932,7 +1147,6 @@ void MainWindow::setupMenu()
         }
     });
 
-
     gameMenu->addSeparator();
 #endif
 
@@ -943,6 +1157,38 @@ void MainWindow::setupMenu()
     QAction *loadAct = gameMenu->addAction("Carica Partita");
     loadAct->setShortcut(QKeySequence("Ctrl+L"));
     connect(loadAct, &QAction::triggered, this, &MainWindow::loadGame);
+
+    gameMenu->addSeparator();
+    QAction *aboutAct = gameMenu->addAction("Informazioni...");
+    connect(aboutAct, &QAction::triggered, this, [this]() {
+#ifdef APP_VERSION_STR
+        QString ver = QStringLiteral(APP_VERSION_STR);
+#else
+        QString ver = "1.1.002";
+#endif
+        QDialog dlg(this);
+        dlg.setWindowTitle("Informazioni su MisteryEngine");
+        dlg.setStyleSheet(this->styleSheet());
+        dlg.setMinimumWidth(380);
+
+        QVBoxLayout lay(&dlg);
+        QLabel *lbl = new QLabel(
+            QString("<h3>MisteryEngine</h3>"
+                    "<p>Versione / Build: <b>v %1</b><br>"
+                    "Motore per avventure 2.5D punta e clicca.<br>"
+                    "Compilato con Qt %2 (C++17)</p>")
+                .arg(ver, QString::fromLatin1(qVersion())),
+            &dlg
+            );
+        lbl->setWordWrap(true);
+        lay.addWidget(lbl);
+
+        QDialogButtonBox btns(QDialogButtonBox::Ok, &dlg);
+        connect(&btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        lay.addWidget(&btns);
+        dlg.exec();
+    });
+
 }
 
 #ifdef MISTERY_EDITOR
@@ -1066,7 +1312,6 @@ void MainWindow::selectStory()
         QString author = manifest["author"].toString();
         displayLabels.append(author.isEmpty() ? title : QString("%1 (di %2)").arg(title, author));
     }
-
     bool ok = false;
     QString chosenLabel = QInputDialog::getItem(this, "Seleziona Avventura", "Scegli la storia da avviare:", displayLabels, currentIndex, false, &ok);
     if (ok && !chosenLabel.isEmpty()) {
@@ -1075,7 +1320,6 @@ void MainWindow::selectStory()
     }
 }
 #endif
-
 void MainWindow::startStory(const QString &storyId)
 {
     m_currentStoryId = storyId;
@@ -1095,7 +1339,6 @@ void MainWindow::startStory(const QString &storyId)
 
     loadRoom(manifest["startRoom"].toString("studio"));
 }
-
 
 void MainWindow::saveGame()
 {
@@ -1117,6 +1360,7 @@ void MainWindow::loadGame()
         ui->dialogueLabel->setText("Nessun salvataggio trovato.");
     }
 }
+
 void MainWindow::rebuildInventoryUi()
 {
     ui->inventoryList->clear();
@@ -1252,7 +1496,6 @@ void MainWindow::showDialogueNode(const QString &characterId, const QString &nod
         m_choicesLayout->addWidget(btn);
     }
 }
-
 void MainWindow::connectHotspotSignals(HotspotItem *item, const QJsonObject &fallbackObj, const QPixmap &sprite)
 {
     connect(item, &HotspotItem::hovered, this, [this, item, sprite, fallbackObj](const QString &hoveredId, bool entering) {
@@ -1296,21 +1539,43 @@ void MainWindow::connectHotspotSignals(HotspotItem *item, const QJsonObject &fal
 
     connect(item, &HotspotItem::clicked, this, [this, item, sprite, fallbackObj](const QString &clickedId) {
         QJsonObject curObj = m_hotspotDataMap.value(clickedId, fallbackObj);
-        if (m_player && curObj.contains("walkToPos")) {
-            QJsonArray wp = curObj["walkToPos"].toArray();
-            if (wp.size() >= 2) {
-                QPointF walkTarget(wp[0].toDouble(), wp[1].toDouble());
-                QPointF validDest = WalkboxHelper::clampToWalkbox(m_currentWalkbox, walkTarget);
 
-                m_hasPendingAction = true;
-                m_pendingObj = curObj;
-                m_pendingItem = item;
-                m_pendingSprite = sprite;
+        if (m_player) {
+            qreal maxRange = curObj["interactRange"].toDouble(220.0);
+            QPointF targetCenter = item ? item->sceneBoundingRect().center()
+                                        : QPointF(curObj["x"].toDouble(), curObj["y"].toDouble());
 
-                m_player->walkTo(validDest);
-                return;
+            if (curObj.contains("walkToPos")) {
+                QJsonArray wp = curObj["walkToPos"].toArray();
+                if (wp.size() >= 2) {
+                    QPointF walkTarget(wp[0].toDouble(), wp[1].toDouble());
+                    QList<QPointF> path = WalkboxHelper::findPath(m_currentWalkboxes, m_player->pos(), walkTarget, m_walkboxSmooth);
+                    QPointF validDest = path.isEmpty() ? walkTarget : path.last();
+
+                    if (QLineF(m_player->pos(), validDest).length() > 15.0) {
+                        m_hasPendingAction = true;
+                        m_pendingObj = curObj;
+                        m_pendingItem = item;
+                        m_pendingSprite = sprite;
+                        m_player->walkPath(path);
+                        return;
+                    }
+                }
+            } else if (maxRange > 0.0 && QLineF(m_player->pos(), targetCenter).length() > maxRange) {
+                QList<QPointF> path = WalkboxHelper::findPath(m_currentWalkboxes, m_player->pos(), targetCenter, m_walkboxSmooth);
+                QPointF validDest = path.isEmpty() ? targetCenter : path.last();
+
+                if (QLineF(m_player->pos(), validDest).length() > 15.0) {
+                    m_hasPendingAction = true;
+                    m_pendingObj = curObj;
+                    m_pendingItem = item;
+                    m_pendingSprite = sprite;
+                    m_player->walkPath(path);
+                    return;
+                }
             }
         }
+
         executeHotspotPrimaryAction(curObj, item, sprite);
     });
 
@@ -1319,6 +1584,8 @@ void MainWindow::connectHotspotSignals(HotspotItem *item, const QJsonObject &fal
         openHotspotContextMenu(curObj, item, sprite, globalPos);
     });
 }
+
+
 QPixmap MainWindow::applyHotspotVisuals(HotspotItem *item, const QJsonObject &obj)
 {
     QString spritePath = obj["sprite"].toString();
@@ -1351,7 +1618,6 @@ QPixmap MainWindow::applyHotspotVisuals(HotspotItem *item, const QJsonObject &ob
         sprite.fill(isInvisible ? Qt::black : QColor(obj["color"].toString("#ffffff")));
     }
 
-
     item->setPixmap(sprite);
     item->setToolTip(obj["name"].toString(obj["id"].toString()));
 
@@ -1381,7 +1647,10 @@ void MainWindow::loadRoom(const QString &roomId)
 
     m_player = nullptr;
     m_hasPendingAction = false;
-    m_currentWalkbox.clear();
+    m_pressedKeys.clear();
+    m_currentWalkboxes.clear();
+    m_walkboxSmooth = 0;
+
 #ifdef MISTERY_EDITOR
     if (m_editorSidebar) m_editorSidebar->clearHotspots();
 #endif
@@ -1409,7 +1678,27 @@ void MainWindow::loadRoom(const QString &roomId)
     }
     if (bgItem) bgItem->setZValue(-10000);
 
-    bool useYSorting = roomData.contains("walkbox") || roomData.contains("playerStart");
+    // Carica le walkbox (formato multiplo 'walkboxes' oppure singolo 'walkbox')
+    m_walkboxSmooth = roomData["walkboxSmooth"].toInt(0);
+    if (roomData.contains("walkboxes")) {
+        for (const QJsonValue &polyVal : roomData["walkboxes"].toArray()) {
+            QPolygonF poly;
+            for (const QJsonValue &ptVal : polyVal.toArray()) {
+                QJsonArray pt = ptVal.toArray();
+                if (pt.size() >= 2) poly << QPointF(pt[0].toDouble(), pt[1].toDouble());
+            }
+            if (poly.size() >= 3) m_currentWalkboxes.append(poly);
+        }
+    } else if (roomData.contains("walkbox")) {
+        QPolygonF poly;
+        for (const QJsonValue &ptVal : roomData["walkbox"].toArray()) {
+            QJsonArray pt = ptVal.toArray();
+            if (pt.size() >= 2) poly << QPointF(pt[0].toDouble(), pt[1].toDouble());
+        }
+        if (poly.size() >= 3) m_currentWalkboxes.append(poly);
+    }
+
+    bool useYSorting = !m_currentWalkboxes.isEmpty() || roomData.contains("playerStart") || roomData.contains("player");
 
     QJsonArray hotspots = roomData["hotspots"].toArray();
     for (const QJsonValue &val : hotspots) {
@@ -1426,9 +1715,10 @@ void MainWindow::loadRoom(const QString &roomId)
         QPixmap sprite = applyHotspotVisuals(item, obj);
         item->setPos(obj["x"].toInt(), obj["y"].toInt());
         if (useYSorting && !obj["flat"].toBool(false)) {
-            item->setZValue(item->pos().y() + item->boundingRect().height());
+            int baseYOffset = obj["baseY"].toInt(0);
+            item->setZValue(item->pos().y() + item->boundingRect().height() + baseYOffset);
         } else {
-            item->setZValue(obj["z"].toInt(1));
+            item->setZValue(obj["flat"].toBool(false) ? -5000 : obj["z"].toInt(1));
         }
 
         item->setEditMode(m_devMode);
@@ -1440,19 +1730,13 @@ void MainWindow::loadRoom(const QString &roomId)
         connectHotspotSignals(item, obj, sprite);
     }
 
-
     QJsonArray texts = roomData["texts"].toArray();
     for (const QJsonValue &val : texts) createSceneTextItem(val.toObject());
 
-    QJsonArray wbArray = roomData["walkbox"].toArray();
-    for (const QJsonValue &ptVal : wbArray) {
-        QJsonArray pt = ptVal.toArray();
-        if (pt.size() >= 2) {
-            m_currentWalkbox << QPointF(pt[0].toDouble(), pt[1].toDouble());
-        }
-    }
+    QJsonArray ps = roomData["playerStart"].toArray();
+    QPointF startPos = (ps.size() >= 2) ? QPointF(ps[0].toDouble(), ps[1].toDouble()) : QPointF(960, 850);
 
-    if (roomData.contains("playerStart") || !m_currentWalkbox.isEmpty() || roomData.contains("player")) {
+    if (roomData.contains("playerStart") || !m_currentWalkboxes.isEmpty() || roomData.contains("player")) {
         m_player = new PlayerItem();
         QJsonObject pObj = roomData["player"].toObject();
         QString pSprite = pObj["spriteSheet"].toString("assets/sprites/detective_walk.png");
@@ -1462,9 +1746,6 @@ void MainWindow::loadRoom(const QString &roomId)
 
         m_player->setSpriteSheet(m_loader.assetPath(pSprite), pFrames, pMs);
         m_player->setMoveSpeed(pSpeed);
-
-        QJsonArray ps = roomData["playerStart"].toArray();
-        QPointF startPos = (ps.size() >= 2) ? QPointF(ps[0].toDouble(), ps[1].toDouble()) : QPointF(960, 850);
         m_player->setPos(startPos);
         m_player->setZValue(startPos.y());
 
@@ -1479,15 +1760,21 @@ void MainWindow::loadRoom(const QString &roomId)
     }
 
 #ifdef MISTERY_EDITOR
+    if (m_walkboxEditor) {
+        QPointF editorPs = roomData.contains("playerStart") ? startPos : QPointF(-1, -1);
+        m_walkboxEditor->setWalkboxes(m_currentWalkboxes, m_walkboxSmooth, editorPs);
+        m_walkboxEditor->setVisible(m_devMode);
+    }
+    if (m_editorSidebar) {
+        m_editorSidebar->setWalkboxSmooth(m_walkboxSmooth);
+    }
     refreshEditorRoomsCombo();
 #endif
-
 
     QTimer::singleShot(0, this, [this]() {
         if (m_scene) ui->graphicsView->fitInView(m_scene->sceneRect(), Qt::IgnoreAspectRatio);
     });
 }
-
 
 void MainWindow::openHotspotContextMenu(const QJsonObject &obj, HotspotItem *item, const QPixmap &sprite, const QPoint &globalPos)
 {
@@ -1536,6 +1823,20 @@ void MainWindow::executeHotspotPrimaryAction(const QJsonObject &obj, HotspotItem
 {
     ui->dialogueLabel->setProperty("isHoverPreview", false);
     QString clickedId = obj["id"].toString();
+
+    if (m_player && item) {
+        qreal maxRange = obj["interactRange"].toDouble(220.0);
+        if (maxRange > 0.0) {
+            QPointF targetCenter = item->sceneBoundingRect().center();
+            qreal dist = QLineF(m_player->pos(), targetCenter).length();
+            if (dist > maxRange + 25.0) { // +25px di tolleranza per i bordi della walkbox
+                QString objName = obj["name"].toString(clickedId);
+                ui->dialogueLabel->setText(QString("Sei troppo lontano da <b>%1</b>. Avvicinati per interagire o raccogliere.").arg(objName));
+                return;
+            }
+        }
+    }
+
 
     if (obj["type"].toString() == "character") {
         showDialogueNode(obj["characterId"].toString(), "start");
@@ -1615,6 +1916,7 @@ void MainWindow::startBoilingProcess(const QJsonObject &triggerObj)
     m_tempPanel->show();
     m_boilTimer->start();
 }
+
 #ifdef MISTERY_EDITOR
 void MainWindow::exportStandaloneBuild()
 {
@@ -1638,7 +1940,7 @@ void MainWindow::exportStandaloneBuild()
 
     QString cmdInfo = "File risorse generato:\n" + qrcPath +
                       "\n\nPer compilare l'eseguibile standalone unico esegui da terminale:\n\n" +
-                      "cd \"" + buildDir + "\" && qmake \"" + proPath + "\" STANDALONE_STORY=" + m_currentStoryId + " && make -j4";
+                      "cd \"" + buildDir + "\" && qmake \"" + proPath + "\" STANDALONE_STORY=" + m_currentStoryId + " RELEASE_BUILD=1 && make -j4";
 
     QDialog dlg(this);
     dlg.setWindowTitle("Esporta Eseguibile Standalone");
@@ -1657,4 +1959,123 @@ void MainWindow::exportStandaloneBuild()
     dlg.exec();
 }
 #endif
+void MainWindow::loadKeyBindings()
+{
+    QSettings s("MisteryEngine", "Controls");
+    m_keyUp       = s.value("keyUp", int(Qt::Key_Up)).toInt();
+    m_keyDown     = s.value("keyDown", int(Qt::Key_Down)).toInt();
+    m_keyLeft     = s.value("keyLeft", int(Qt::Key_Left)).toInt();
+    m_keyRight    = s.value("keyRight", int(Qt::Key_Right)).toInt();
+    m_keyInteract = s.value("keyInteract", int(Qt::Key_E)).toInt();
+}
+
+void MainWindow::updatePlayerKeyboardMovement()
+{
+    if (!m_player || m_devMode) return;
+
+    qreal dx = 0.0;
+    qreal dy = 0.0;
+    if (m_pressedKeys.contains(m_keyLeft)  || m_pressedKeys.contains(Qt::Key_A)) dx -= 1.0;
+    if (m_pressedKeys.contains(m_keyRight) || m_pressedKeys.contains(Qt::Key_D)) dx += 1.0;
+    if (m_pressedKeys.contains(m_keyUp)    || m_pressedKeys.contains(Qt::Key_W)) dy -= 1.0;
+    if (m_pressedKeys.contains(m_keyDown)  || m_pressedKeys.contains(Qt::Key_S)) dy += 1.0;
+
+    if (!qFuzzyIsNull(dx) || !qFuzzyIsNull(dy)) {
+        m_hasPendingAction = false;
+    }
+    m_player->setInputDirection(QPointF(dx, dy), m_currentWalkboxes, m_walkboxSmooth);
+
+}
+
+HotspotItem *MainWindow::findNearestHotspot(qreal maxDistance) const
+{
+    if (!m_player) return nullptr;
+
+    QPointF pPos = m_player->pos();
+    HotspotItem *best = nullptr;
+    qreal bestDist = maxDistance;
+
+    for (auto it = m_hotspotItemsMap.constBegin(); it != m_hotspotItemsMap.constEnd(); ++it) {
+        HotspotItem *item = it.value();
+        if (!item || !item->isVisible()) continue;
+        QPointF center = item->sceneBoundingRect().center();
+        qreal dist = QLineF(pPos, center).length();
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = item;
+        }
+    }
+    return best;
+}
+
+void MainWindow::openKeyBindingsDialog()
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle("Configura Comandi Tastiera");
+    dlg.setStyleSheet(this->styleSheet());
+    dlg.setMinimumWidth(380);
+
+    QFormLayout form(&dlg);
+    auto *upEdit    = new QKeySequenceEdit(QKeySequence(m_keyUp), &dlg);
+    auto *downEdit  = new QKeySequenceEdit(QKeySequence(m_keyDown), &dlg);
+    auto *leftEdit  = new QKeySequenceEdit(QKeySequence(m_keyLeft), &dlg);
+    auto *rightEdit = new QKeySequenceEdit(QKeySequence(m_keyRight), &dlg);
+    auto *actEdit   = new QKeySequenceEdit(QKeySequence(m_keyInteract), &dlg);
+
+    upEdit->setMaximumSequenceLength(1);
+    downEdit->setMaximumSequenceLength(1);
+    leftEdit->setMaximumSequenceLength(1);
+    rightEdit->setMaximumSequenceLength(1);
+    actEdit->setMaximumSequenceLength(1);
+
+    form.addRow("Cammina Su (oltre a W):", upEdit);
+    form.addRow("Cammina Giù (oltre a S):", downEdit);
+    form.addRow("Cammina Sinistra (oltre a A):", leftEdit);
+    form.addRow("Cammina Destra (oltre a D):", rightEdit);
+    form.addRow("Interagisci (oltre a Spazio):", actEdit);
+
+    QDialogButtonBox btns(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    form.addRow(&btns);
+    connect(&btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(&btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+
+    if (dlg.exec() == QDialog::Accepted) {
+        auto extractKey = [](QKeySequenceEdit *e, int fallback) {
+            return e->keySequence().isEmpty() ? fallback : e->keySequence()[0].key();
+        };
+        m_keyUp       = extractKey(upEdit, m_keyUp);
+        m_keyDown     = extractKey(downEdit, m_keyDown);
+        m_keyLeft     = extractKey(leftEdit, m_keyLeft);
+        m_keyRight    = extractKey(rightEdit, m_keyRight);
+        m_keyInteract = extractKey(actEdit, m_keyInteract);
+
+        QSettings s("MisteryEngine", "Controls");
+        s.setValue("keyUp", m_keyUp);
+        s.setValue("keyDown", m_keyDown);
+        s.setValue("keyLeft", m_keyLeft);
+        s.setValue("keyRight", m_keyRight);
+        s.setValue("keyInteract", m_keyInteract);
+    }
+}
+void MainWindow::keyReleaseEvent(QKeyEvent *event)
+{
+    if (event->isAutoRepeat()) {
+        event->accept();
+        return;
+    }
+
+    int k = event->key();
+    if (m_pressedKeys.remove(k)) {
+        updatePlayerKeyboardMovement();
+        event->accept();
+        return;
+    }
+
+    QMainWindow::keyReleaseEvent(event);
+}
+
+
+
+
+
 

@@ -22,12 +22,15 @@
 #include "hotspotitem.h"
 #include "playeritem.h"
 #include "walkboxhelper.h"
+#include <QSet>
+#include <QList>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
 QT_END_NAMESPACE
 
 class EditorSidebar;
+class WalkboxEditor;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
@@ -39,7 +42,9 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+
 
 private:
     void setupTheme();
@@ -58,11 +63,22 @@ private:
     void clearChoices();
     void connectHotspotSignals(HotspotItem *item, const QJsonObject &fallbackObj, const QPixmap &sprite);
     QPixmap applyHotspotVisuals(HotspotItem *item, const QJsonObject &obj);
-
-
     void openHotspotContextMenu(const QJsonObject &obj, HotspotItem *item, const QPixmap &sprite, const QPoint &globalPos);
     void executeHotspotPrimaryAction(const QJsonObject &obj, HotspotItem *item, const QPixmap &sprite);
     void startBoilingProcess(const QJsonObject &triggerObj);
+
+    void loadKeyBindings();
+    void openKeyBindingsDialog();
+    void updatePlayerKeyboardMovement();
+    HotspotItem *findNearestHotspot(qreal maxDistance = 160.0) const;
+
+    int m_keyUp = Qt::Key_Up;
+    int m_keyDown = Qt::Key_Down;
+    int m_keyLeft = Qt::Key_Left;
+    int m_keyRight = Qt::Key_Right;
+    int m_keyInteract = Qt::Key_E;
+    QSet<int> m_pressedKeys;
+
 
 #ifdef MISTERY_EDITOR
     void setupEditorDock();
@@ -78,7 +94,11 @@ private:
     void refreshEditorRoomsCombo();
     void openRoomSettingsDialog(bool createNew);
     void addHotspotDialog();
+    void addInvisibleZoneQuick();
+    void duplicateSelectedHotspot();
 #endif
+
+    WalkboxEditor *m_walkboxEditor = nullptr;
 
     EditorSidebar *m_editorSidebar = nullptr;
     QWidget *m_tempPanel = nullptr;
@@ -116,7 +136,8 @@ private:
     QMap<QString, QGraphicsTextItem *> m_textItemsMap;
 
     PlayerItem *m_player = nullptr;
-    QPolygonF m_currentWalkbox;
+    QList<QPolygonF> m_currentWalkboxes;
+    int m_walkboxSmooth = 0;
     bool m_hasPendingAction = false;
     QJsonObject m_pendingObj;
     HotspotItem *m_pendingItem = nullptr;

@@ -6,6 +6,7 @@ INCLUDEPATH += $$PWD
 
 # File sempre compilati (sia Editor che Gioco Standalone)
 SOURCES += \
+    editor/walkboxeditor.cpp \
     main.cpp \
     mainwindow.cpp \
     playeritem.cpp \
@@ -15,6 +16,7 @@ SOURCES += \
     walkboxhelper.cpp
 
 HEADERS += \
+    editor/walkboxeditor.h \
     mainwindow.h \
     playeritem.h \
     storyloader.h \
@@ -44,21 +46,29 @@ isEmpty(STANDALONE_STORY) {
         editor/dialogs/itemscatalogdialog.h \
         editor/editorsidebar.h
 } else {
-    TARGET = $$STANDALONE_STORY
     DEFINES += MISTERY_STANDALONE_STORY=\\\"$$STANDALONE_STORY\\\"
     RESOURCES += $$PWD/standalone_$${STANDALONE_STORY}.qrc
 }
 
-# Cartella di output ordinata con Modalita e Data (es. releases/Editor_2027-01-01/ o releases/Standalone_riprova_2027-01-01/)
+# Cartella di output:
+# - Sviluppo (Qt Creator): cartella fissa (Editor_dev) per evitare errori al cambio di data
+# - Release (con RELEASE_BUILD=1): cartella datata (es. Editor_2027-01-02 o Standalone_storia_2027-01-02)
 BUILD_DATE = $$system(date +%Y-%m-%d)
 
 isEmpty(STANDALONE_STORY) {
     TARGET = MisteryEngine_Editor
-    DESTDIR = $$PWD/releases/Editor_$${BUILD_DATE}
+    isEmpty(RELEASE_BUILD) {
+        DESTDIR = $$PWD/releases/Editor_dev
+    } else {
+        DESTDIR = $$PWD/releases/Editor_$${BUILD_DATE}
+    }
 } else {
     TARGET = $$STANDALONE_STORY
-    DESTDIR = $$PWD/releases/Standalone_$${STANDALONE_STORY}_$${BUILD_DATE}
+    isEmpty(RELEASE_BUILD) {
+        DESTDIR = $$PWD/releases/Standalone_$${STANDALONE_STORY}_dev
+    } else {
+        DESTDIR = $$PWD/releases/Standalone_$${STANDALONE_STORY}_$${BUILD_DATE}
+    }
 }
-
-
-
+APP_VERSION = "1.1.002"
+DEFINES += APP_VERSION_STR=\\\"$$APP_VERSION\\\"

@@ -1,4 +1,5 @@
 #include "playeritem.h"
+#include "walkboxhelper.h"
 #include <QPainter>
 #include <QLineF>
 
@@ -6,7 +7,7 @@ PlayerItem::PlayerItem(QGraphicsItem *parent)
     : QGraphicsItem(parent)
 {
     m_tickTimer = new QTimer();
-    m_tickTimer->setInterval(16); // ~60 FPS
+    m_tickTimer->setInterval(16);
     QObject::connect(m_tickTimer, &QTimer::timeout, [this]() {
         updateTick();
     });
@@ -40,7 +41,6 @@ void PlayerItem::setSpriteSheet(const QString &imagePath, int frameCount, int fr
 
 QRectF PlayerItem::boundingRect() const
 {
-    // Punto (0,0) esattamente ai piedi (centro-basso)
     return QRectF(-m_frameWidth / 2.0, -m_frameHeight, m_frameWidth, m_frameHeight);
 }
 
@@ -65,19 +65,27 @@ void PlayerItem::paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWid
 
 void PlayerItem::walkTo(const QPointF &targetPos)
 {
-    QLineF line(pos(), targetPos);
-    if (line.length() < 2.0) {
+    walkPath({targetPos});
+}
+
+void PlayerItem::walkPath(const QList<QPointF> &waypoints)
+{
+    m_inputDir = QPointF(0, 0);
+    m_waypoints = waypoints;
+
+    while (!m_waypoints.isEmpty() && QLineF(pos(), m_waypoints.first()).length() < 3.0) {
+        m_waypoints.removeFirst();
+    }
+
+    if (m_waypoints.isEmpty()) {
         if (onArrived) onArrived();
         return;
     }
 
-    m_targetPos = targetPos;
+    m_targetPos = m_waypoints.first();
 
-    if (targetPos.x() < pos().x() - 1.0) {
-        m_facingLeft = true;
-    } else if (targetPos.x() > pos().x() + 1.0) {
-        m_facingLeft = false;
-    }
+    if (m_targetPos.x() < pos().x() - 1.0) m_facingLeft = true;
+    else if (m_targetPos.x() > pos().x() + 1.0) m_facingLeft = false;
 
     m_isWalking = true;
     m_elapsedTimer.restart();
@@ -86,9 +94,37 @@ void PlayerItem::walkTo(const QPointF &targetPos)
     }
 }
 
+void PlayerItem::setInputDirection(const QPointF &dir, const QList<QPolygonF> &walkboxes, int smoothIterations)
+{
+    m_inputDir = dir;
+    m_walkboxes = walkboxes;
+    m_smoothIterations = smoothIterations;
+
+    if (qFuzzyIsNull(dir.x()) && qFuzzyIsNull(dir.y())) {
+        if (m_isWalking && m_waypoints.isEmpty()) {
+            stopWalking();
+        }
+        return;
+    }
+
+    m_waypoints.clear();
+    m_targetPos = pos();
+
+    if (dir.x() < -0.1) m_facingLeft = true;
+    else if (dir.x() > 0.1) m_facingLeft = false;
+
+    if (!m_isWalking) {
+        m_isWalking = true;
+        m_elapsedTimer.restart();
+        m_tickTimer->start();
+    }
+}
+
 void PlayerItem::stopWalking()
 {
     m_isWalking = false;
+    m_inputDir = QPointF(0, 0);
+    m_waypoints.clear();
     m_tickTimer->stop();
     m_currentFrame = 0;
     update();
@@ -101,7 +137,6 @@ void PlayerItem::updateTick()
     qint64 dtMs = m_elapsedTimer.restart();
     qreal dtSec = dtMs / 1000.0;
 
-    // 1. Avanzamento animazione sprite
     if (m_frameCount > 1) {
         m_animAccumulatorMs += dtMs;
         if (m_animAccumulatorMs >= m_frameMs) {
@@ -110,7 +145,21 @@ void PlayerItem::updateTick()
         }
     }
 
-    // 2. Calcolo spostamento lineare a velocità costante
+    // 1. Movimento continuo da tastiera
+    if (!qFuzzyIsNull(m_inputDir.x()) || !qFuzzyIsNull(m_inputDir.y())) {
+        QLineF vec(0, 0, m_inputDir.x(), m_inputDir.y());
+        vec.setLength(m_moveSpeed * dtSec);
+        QPointF candidate = pos() + vec.p2();
+        QPointF validPos = WalkboxHelper::clampToWalkboxes(m_walkboxes, candidate, m_smoothIterations);
+        setPos(validPos);
+        m_targetPos = validPos;
+        updateDepthSorting();
+        update();
+        if (onPositionChanged) onPositionChanged(pos());
+        return;
+    }
+
+    // 2. Movimento lungo percorso multi-tappa (mouse)
     QLineF path(pos(), m_targetPos);
     qreal remainingDist = path.length();
     qreal stepDist = m_moveSpeed * dtSec;
@@ -119,6 +168,17 @@ void PlayerItem::updateTick()
         setPos(m_targetPos);
         updateDepthSorting();
         if (onPositionChanged) onPositionChanged(pos());
+
+        if (!m_waypoints.isEmpty()) m_waypoints.removeFirst();
+
+        if (!m_waypoints.isEmpty()) {
+            m_targetPos = m_waypoints.first();
+            if (m_targetPos.x() < pos().x() - 1.0) m_facingLeft = true;
+            else if (m_targetPos.x() > pos().x() + 1.0) m_facingLeft = false;
+            update();
+            return;
+        }
+
         stopWalking();
         if (onArrived) onArrived();
         return;
@@ -138,4 +198,3 @@ void PlayerItem::updateDepthSorting()
 {
     setZValue(pos().y());
 }
-
